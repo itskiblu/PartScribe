@@ -72,11 +72,60 @@ class TestScriptCADCore(unittest.TestCase):
         solid = mesh.solidify(thickness=4.0)
         self.assertGreater(solid.shape.Volume, 0)
 
+    def test_lowercase_aliases_and_vector_transforms(self):
+        # Lowercase primitives
+        c = sc.cylinder(r=5, h=20)
+        self.assertAlmostEqual(c.shape.Volume, math.pi * 25 * 20, delta=1.0)
+
+        # Conical cylinder with r1/r2
+        tapered = sc.cylinder(r1=4.0, r2=2.0, h=10.0)
+        self.assertTrue(tapered.is_valid)
+
+        # Vector list translation
+        c_moved = c.translate([5, 10, 15])
+        self.assertAlmostEqual(c_moved.shape.Volume, c.shape.Volume, delta=1.0)
+
+        # Euler angle list rotation
+        c_rot = c.rotate([0, 15, 45])
+        self.assertAlmostEqual(c_rot.shape.Volume, c.shape.Volume, delta=1.0)
+
+        # Cube with 3-element list
+        b = sc.cube([10, 20, 30], center=True)
+        self.assertAlmostEqual(b.shape.Volume, 6000, delta=1.0)
+
+        # Sphere with diameter
+        s = sc.sphere(d=10)
+        self.assertAlmostEqual(s.shape.Volume, (4.0 / 3.0) * math.pi * 125, delta=1.0)
+
     def test_blendcad_backward_compatibility(self):
         self.assertEqual(bc.Box, sc.Box)
         self.assertEqual(bc.Cylinder, sc.Cylinder)
         self.assertEqual(bc.active_document, sc.active_document)
         self.assertEqual(bc.clear_document, sc.clear_document)
+
+    def test_order_script_statements_out_of_order(self):
+        # Out-of-order hole subtraction and show() before base part definition
+        messy = (
+            "from scriptcad import *\n"
+            'body.show("Mount")\n'
+            "body -= hole\n"
+            "hole = Cylinder(r=5, h=20, center=True)\n"
+            "body = Box(40, 40, 10, center=True)\n"
+        )
+        ordered = sc.order_script_statements(messy)
+        scope = {k: getattr(sc, k) for k in sc.__all__}
+        exec(ordered, scope)
+        expected_vol = 40 * 40 * 10 - math.pi * 25 * 10
+        self.assertAlmostEqual(scope["body"].shape.Volume, expected_vol, delta=2.0)
+
+        # Already-ordered script is returned verbatim
+        clean = (
+            "from scriptcad import *\n"
+            "body = Box(40, 40, 10, center=True)\n"
+            "hole = Cylinder(r=5, h=20, center=True)\n"
+            "body -= hole\n"
+        )
+        self.assertEqual(sc.order_script_statements(clean), clean)
 
 
 if __name__ == "__main__":

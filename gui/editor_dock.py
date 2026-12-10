@@ -14,6 +14,9 @@ import os
 import time
 import traceback
 import io
+import json
+import re
+import weakref
 from typing import Any, Optional
 from contextlib import redirect_stdout, redirect_stderr
 
@@ -69,6 +72,7 @@ ICON_OPEN = get_workbench_icon("ScriptCAD_Open.svg", "document-open.svg")
 ICON_SAVE = get_workbench_icon("ScriptCAD_Save.svg", "document-save.svg")
 ICON_TO_BODY = get_workbench_icon("ScriptCAD_ToBody.svg", "PartDesign_Body.svg")
 ICON_DECOMPILE = get_workbench_icon("ScriptCAD_Decompile.svg", "document-revert.svg", "applications-python.svg")
+ICON_AUTO_SYNC = get_workbench_icon("ScriptCAD_AutoSync.svg", "view-refresh.svg")
 ICON_OPENSCAD = get_workbench_icon("ScriptCAD_OpenSCAD.svg", "OpenSCAD_Workbench.svg", "applications-engineering.svg")
 ICON_EXPORT = get_workbench_icon("ScriptCAD_Export.svg", "Std_Export.svg")
 ICON_CLEAR = get_workbench_icon("ScriptCAD_Clear.svg")
@@ -437,6 +441,70 @@ class CustomDockTitleBar(QWidget):
         self.dock.setFloating(not self.dock.isFloating())
 
 
+class _ScriptCADDocumentObserver:
+    """FreeCAD document observer that notifies ScriptCADEditorDock of 3D model edits."""
+
+    _IGNORED_PROPS = frozenset({"Visibility", "ViewObject", "Proxy"})
+
+    def __init__(self, dock: "ScriptCADEditorDock"):
+        self._dock_ref = weakref.ref(dock)
+
+    def _is_active_doc(self, doc) -> bool:
+        if doc is None or App is None or App.ActiveDocument is None:
+            return True
+        doc_name = getattr(doc, "Name", None)
+        active_name = getattr(App.ActiveDocument, "Name", None)
+        if doc_name is not None and active_name is not None:
+            return doc_name == active_name
+        return doc == App.ActiveDocument
+
+    def _notify(self, doc=None, check_active: bool = True):
+        dock = self._dock_ref()
+        if dock is None:
+            return
+        if check_active and not self._is_active_doc(doc):
+            return
+        dock.on_model_change_detected()
+
+    def slotCreatedDocument(self, doc):
+        self._notify(doc, check_active=False)
+
+    def slotActivateDocument(self, doc):
+        self._notify(doc, check_active=False)
+
+    def slotFinishRestoreDocument(self, doc):
+        self._notify(doc, check_active=False)
+
+    def slotDeletedDocument(self, doc):
+        dock = self._dock_ref()
+        if dock is not None and doc is not None:
+            dock.on_document_deleted(getattr(doc, "Name", None))
+        self._notify(None, check_active=False)
+
+    def slotRecomputedDocument(self, doc):
+        self._notify(doc)
+
+    def slotRecomputedObject(self, obj):
+        self._notify(getattr(obj, "Document", None))
+
+    def slotCreatedObject(self, obj):
+        self._notify(getattr(obj, "Document", None))
+
+    def slotDeletedObject(self, obj):
+        self._notify(getattr(obj, "Document", None))
+
+    def slotChangedObject(self, obj, prop):
+        if prop in self._IGNORED_PROPS:
+            return
+        self._notify(getattr(obj, "Document", None))
+
+    def slotUndoDocument(self, doc):
+        self._notify(doc)
+
+    def slotRedoDocument(self, doc):
+        self._notify(doc)
+
+
 class ScriptCADEditorDock(QDockWidget):
     """
     Main Dock Widget housing the ScriptCAD procedural modeling workspace.
@@ -451,15 +519,33 @@ class ScriptCADEditorDock(QDockWidget):
         self.current_filepath: Optional[str] = None
         self.is_modified: bool = False
 
-        # Live Sync debouncing timer
+        # Live model-to-script sync state and loop guards
+        self._is_executing_script: bool = False
+        self._is_auto_decompiling: bool = False
+        self._updating_editor_programmatically: bool = False
+        self._ignore_observer_until: float = 0.0
+        self._pending_model_sync: bool = False
+        self._has_model_synced: bool = False
+        self._active_doc_name: Optional[str] = None
+        self._doc_scripts: dict[str, dict[str, Any]] = {}
+        self._doc_observer: Optional[_ScriptCADDocumentObserver] = None
+
+        # Live Sync debouncing timer (Code -> 3D Model)
         self.live_timer = QTimer(self)
         self.live_timer.setSingleShot(True)
         self.live_timer.setInterval(450)
         self.live_timer.timeout.connect(self.on_live_sync_trigger)
 
+        # Live Model Updates debouncing timer (3D Model -> Script)
+        self.model_sync_timer = QTimer(self)
+        self.model_sync_timer.setSingleShot(True)
+        self.model_sync_timer.setInterval(400)
+        self.model_sync_timer.timeout.connect(self.on_model_sync_trigger)
+
         self.setup_ui()
         self.setup_shortcuts()
         self.load_default_script()
+        self._register_doc_observer()
 
         # Custom header matching FreeCAD's Model panel header
         self.title_bar = CustomDockTitleBar(self)
@@ -512,6 +598,10 @@ class ScriptCADEditorDock(QDockWidget):
             QToolButton#BtnBody:checked {{
                 background-color: rgba(14, 165, 233, 0.22);
                 border: 1px solid rgba(14, 165, 233, 0.5);
+            }}
+            QToolButton#BtnAutoSync:checked {{
+                background-color: rgba(34, 197, 94, 0.22);
+                border: 1px solid rgba(34, 197, 94, 0.5);
             }}
             QToolButton#BtnTemplates, QToolButton#BtnExport {{
                 padding-left: 2px;
@@ -585,6 +675,16 @@ class ScriptCADEditorDock(QDockWidget):
         self.btn_decompile.setToolTip(translate("ScriptCAD", "Decompile 3D model into procedural Python code (Ctrl+Shift+D). Auto-decompiles entire model if nothing is selected."))
         self.btn_decompile.clicked.connect(self.decompile_model_to_editor)
         self.toolbar.addWidget(self.btn_decompile)
+
+        # 4b. Live Model Updates Toggle (3D Model -> Script)
+        self.btn_auto_sync = QToolButton()
+        self.btn_auto_sync.setObjectName("BtnAutoSync")
+        self.btn_auto_sync.setIcon(QIcon(ICON_AUTO_SYNC))
+        self.btn_auto_sync.setCheckable(True)
+        self.btn_auto_sync.setChecked(True)
+        self.btn_auto_sync.setToolTip(translate("ScriptCAD", "Live Model Updates: automatically generates and updates the script when the 3D model changes"))
+        self.btn_auto_sync.toggled.connect(self.on_auto_sync_toggle)
+        self.toolbar.addWidget(self.btn_auto_sync)
 
         # 5. OpenSCAD Transpiler Action
         self.btn_scad = QToolButton()
@@ -845,7 +945,7 @@ class ScriptCADEditorDock(QDockWidget):
             if ret != QMessageBox.Yes:
                 return
 
-        self.editor.clear()
+        self._set_editor_text_programmatically("")
         self.current_filepath = None
         self.is_modified = False
         self.update_dock_title()
@@ -862,7 +962,7 @@ class ScriptCADEditorDock(QDockWidget):
         try:
             with open(filepath, "r", encoding="utf-8") as f:
                 code = f.read()
-            self.editor.setPlainText(code)
+            self._set_editor_text_programmatically(code)
             self.current_filepath = filepath
             self.is_modified = False
             self.update_dock_title()
@@ -1019,11 +1119,177 @@ class ScriptCADEditorDock(QDockWidget):
     # --- Presets & Execution ---
 
     def on_text_changed(self):
+        if self._updating_editor_programmatically:
+            return
         if not self.is_modified:
             self.is_modified = True
             self.update_dock_title()
         if self.btn_live.isChecked():
             self.live_timer.start()
+
+    def _set_editor_text_programmatically(self, text: str):
+        """Replace editor contents without marking the script modified or triggering Live Sync."""
+        vbar = self.editor.verticalScrollBar()
+        scroll_val = vbar.value() if vbar is not None else 0
+        self._updating_editor_programmatically = True
+        try:
+            self.editor.setPlainText(text)
+            if vbar is not None:
+                vbar.setValue(min(scroll_val, vbar.maximum()))
+        finally:
+            self._updating_editor_programmatically = False
+
+    def _register_doc_observer(self):
+        """Register the FreeCAD document observer if not already attached."""
+        if App is None or not hasattr(App, "addDocumentObserver"):
+            return
+        if self._doc_observer is None:
+            self._doc_observer = _ScriptCADDocumentObserver(self)
+            try:
+                App.addDocumentObserver(self._doc_observer)
+            except Exception:
+                self._doc_observer = None
+
+    def _unregister_doc_observer(self):
+        """Detach the FreeCAD document observer if attached."""
+        if self._doc_observer is not None and App is not None and hasattr(App, "removeDocumentObserver"):
+            try:
+                App.removeDocumentObserver(self._doc_observer)
+            except Exception:
+                pass
+        self._doc_observer = None
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if self._pending_model_sync or (
+            self.btn_auto_sync.isChecked()
+            and not self._has_model_synced
+            and not self.is_modified
+            and self.current_filepath is None
+        ):
+            self.sync_from_active_document(silent_if_empty=True)
+
+    def on_workbench_activated(self):
+        """Called when switching to the ScriptCAD workbench."""
+        self._register_doc_observer()
+        if self.btn_auto_sync.isChecked():
+            self.sync_from_active_document(silent_if_empty=True)
+
+    def on_document_deleted(self, doc_name: Optional[str]):
+        """Drop cached script state when a FreeCAD document is closed."""
+        if not doc_name:
+            return
+        self._doc_scripts.pop(doc_name, None)
+        if self._active_doc_name == doc_name:
+            self._active_doc_name = None
+
+    def _switch_active_document_state(self, new_doc_name: str):
+        """Save current document's script state and restore or reset for new_doc_name."""
+        if self._active_doc_name and self._active_doc_name != new_doc_name:
+            self._doc_scripts[self._active_doc_name] = {
+                "code": self.editor.toPlainText(),
+                "is_modified": self.is_modified,
+                "filepath": self.current_filepath,
+                "has_synced": self._has_model_synced,
+            }
+
+        self._active_doc_name = new_doc_name
+        saved = self._doc_scripts.get(new_doc_name)
+        if saved and (saved["is_modified"] or saved["filepath"] is not None):
+            if self.editor.toPlainText() != saved["code"]:
+                self._set_editor_text_programmatically(saved["code"])
+            self.is_modified = saved["is_modified"]
+            self.current_filepath = saved["filepath"]
+            self._has_model_synced = saved["has_synced"]
+            self.update_dock_title()
+        else:
+            self.is_modified = False
+            self.current_filepath = None
+            self._has_model_synced = False
+            self.update_dock_title()
+
+    def on_model_change_detected(self):
+        """Schedule a debounced decompile when the active FreeCAD model changes."""
+        if self._is_executing_script or self._is_auto_decompiling:
+            return
+        if time.monotonic() < self._ignore_observer_until:
+            return
+        if not self.btn_auto_sync.isChecked():
+            return
+        self.model_sync_timer.start()
+
+    def on_auto_sync_toggle(self, checked: bool):
+        if checked:
+            self._register_doc_observer()
+            if not self.is_modified and self.current_filepath is None:
+                self.sync_from_active_document(silent_if_empty=True)
+            self.status_label.setText("Live Model Updates active: script tracks 3D model changes")
+        else:
+            self.model_sync_timer.stop()
+            self._pending_model_sync = False
+            self.status_label.setText("Live Model Updates paused")
+
+    def on_model_sync_trigger(self):
+        self.sync_from_active_document(silent_if_empty=False)
+
+    def sync_from_active_document(self, silent_if_empty: bool = False):
+        """Automatically generate or update the script from the active FreeCAD document."""
+        self._pending_model_sync = False
+        if App is None or App.ActiveDocument is None:
+            return
+        if self._is_executing_script or self._is_auto_decompiling:
+            return
+        if not self.btn_auto_sync.isChecked():
+            return
+
+        doc = App.ActiveDocument
+        doc_name = getattr(doc, "Name", None)
+        if doc_name and doc_name != self._active_doc_name:
+            self._switch_active_document_state(doc_name)
+
+        if self.is_modified or self.current_filepath is not None:
+            if not silent_if_empty:
+                self.status_label.setText(
+                    "<span style='color: #f59e0b;'>●</span> Model changed (manual edits preserved — click Decompile to refresh)"
+                )
+            return
+
+        self._is_auto_decompiling = True
+        try:
+            from scriptcad.decompiler import decompile, get_document_models
+
+            targets = get_document_models(doc)
+            if not targets:
+                if not silent_if_empty and self._has_model_synced:
+                    empty_stub = "# Active document has no 3D models.\nfrom scriptcad import *\n"
+                    if self.editor.toPlainText() != empty_stub:
+                        self._set_editor_text_programmatically(empty_stub)
+                    self.is_modified = False
+                    self.update_dock_title()
+                    self.status_label.setText("Live Model Sync: document has no 3D models")
+                return
+
+            generated_script = decompile(targets, doc=doc, whole_model=True)
+            target_names = ", ".join(getattr(t, "Label", t.Name) for t in targets)
+
+            if generated_script != self.editor.toPlainText():
+                self._set_editor_text_programmatically(generated_script)
+
+            self.current_filepath = None
+            self.is_modified = False
+            self._has_model_synced = True
+            self.update_dock_title()
+            self.status_label.setText(f"Live Model Sync: updated ({target_names})")
+        except Exception as e:
+            if App and hasattr(App, "Console"):
+                try:
+                    App.Console.PrintWarning(f"[ScriptCAD] Live Model Sync error: {e}\n")
+                except Exception:
+                    pass
+            if not silent_if_empty:
+                self.status_label.setText(f"Live Model Sync error: {e}")
+        finally:
+            self._is_auto_decompiling = False
 
     def on_live_toggle(self, checked: bool):
         if checked:
@@ -1076,7 +1342,7 @@ class ScriptCADEditorDock(QDockWidget):
                 if ret != QMessageBox.Yes:
                     return
 
-            self.editor.setPlainText(self.presets[preset_name])
+            self._set_editor_text_programmatically(self.presets[preset_name])
             self.current_filepath = None
             self.is_modified = False
             self.update_dock_title()
@@ -1084,7 +1350,7 @@ class ScriptCADEditorDock(QDockWidget):
             self.execute_script()
 
     def load_default_script(self):
-        self.editor.setPlainText(PRESET_CSG)
+        self._set_editor_text_programmatically(PRESET_CSG)
         self.is_modified = False
         self.update_dock_title()
 
@@ -1176,9 +1442,11 @@ class ScriptCADEditorDock(QDockWidget):
                     self.status_label.setText("Decompilation cancelled.")
                     return
 
-            self.editor.setPlainText(generated_script)
+            self._set_editor_text_programmatically(generated_script)
             self.current_filepath = None
             self.is_modified = False
+            self._has_model_synced = True
+            self._active_doc_name = getattr(App.ActiveDocument, "Name", None)
             self.update_dock_title()
             scope_done = f"Entire model ({target_names})" if is_whole_model else f"Model '{target_names}'"
             self.status_label.setText(f"✓ Decompiled: {scope_done}")
@@ -1211,6 +1479,96 @@ class ScriptCADEditorDock(QDockWidget):
         code = self.editor.toPlainText()
         if not code.strip():
             return
+
+        self.model_sync_timer.stop()
+        self._is_executing_script = True
+        try:
+            self._execute_script_impl(code, is_live=is_live)
+        finally:
+            self._is_executing_script = False
+            self._ignore_observer_until = time.monotonic() + 0.3
+
+    @staticmethod
+    def _build_clean_source_payload(code: str, target_label: str) -> Optional[str]:
+        """Strip header docstring, imports, and .show() calls so decompiler can replay clean code."""
+        import ast
+        lines = code.splitlines()
+        # Strip leading module docstring if present
+        start_idx = 0
+        while start_idx < len(lines) and not lines[start_idx].strip():
+            start_idx += 1
+        if start_idx < len(lines) and lines[start_idx].strip().startswith(('"""', "'''")):
+            quote = lines[start_idx].strip()[:3]
+            if lines[start_idx].strip().count(quote) >= 2 and len(lines[start_idx].strip()) > 3:
+                start_idx += 1
+            else:
+                start_idx += 1
+                while start_idx < len(lines):
+                    if quote in lines[start_idx]:
+                        start_idx += 1
+                        break
+                    start_idx += 1
+
+        cleaned = []
+        src_var = "body"
+        show_re = re.compile(r"^(.+?)\.show\((.*)\)\s*$")
+        for line in lines[start_idx:]:
+            stripped = line.strip()
+            if stripped.startswith("from scriptcad import") or stripped.startswith("import scriptcad"):
+                continue
+            m = show_re.match(stripped)
+            if m:
+                lhs_expr = m.group(1).strip()
+                args_str = m.group(2)
+                if not args_str or f'"{target_label}"' in args_str or f"'{target_label}'" in args_str or target_label == "Body":
+                    if re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", lhs_expr):
+                        src_var = lhs_expr
+                    else:
+                        src_var = "body"
+                        cleaned.append(f"{src_var} = {lhs_expr}")
+                continue
+            cleaned.append(line)
+
+        while cleaned and not cleaned[0].strip():
+            cleaned.pop(0)
+        while cleaned and not cleaned[-1].strip():
+            cleaned.pop()
+
+        if not cleaned:
+            return None
+        try:
+            ast.parse("\n".join(cleaned))
+        except SyntaxError:
+            return None
+        return json.dumps({"code": "\n".join(cleaned), "var": src_var})
+
+    def _attach_script_source_to_doc(self, doc, code: str):
+        """Store clean ScriptCAD source on generated Body/Body_Geometry so live edits preserve it."""
+        if doc is None or not hasattr(doc, "Objects"):
+            return
+        for obj in doc.Objects:
+            type_id = getattr(obj, "TypeId", "")
+            if type_id == "PartDesign::Body":
+                # Only attach when BaseFeature is a ScriptCAD-generated Geometry feature (or empty)
+                base_feat = getattr(obj, "BaseFeature", None)
+                if base_feat is not None and getattr(base_feat, "TypeId", "") == "Part::Feature":
+                    label = getattr(obj, "Label", None) or getattr(obj, "Name", "Body")
+                    payload = self._build_clean_source_payload(code, label)
+                    if payload:
+                        for target in (obj, base_feat):
+                            try:
+                                if not hasattr(target, "ScriptCAD_Source"):
+                                    target.addProperty(
+                                        "App::PropertyString",
+                                        "ScriptCAD_Source",
+                                        "ScriptCAD",
+                                        "Original ScriptCAD procedural source",
+                                    )
+                                target.ScriptCAD_Source = payload
+                            except Exception:
+                                pass
+
+    def _execute_script_impl(self, code: str, is_live: bool = False):
 
         # Sync PartDesign mode from checkbox
         try:
@@ -1256,13 +1614,45 @@ class ScriptCADEditorDock(QDockWidget):
         except Exception as e:
             stdout_buf.write(f"[ScriptCAD OpenSCAD Transpiler Warning] {e}\n")
 
+        # Automatically order out-of-order top-level dependencies without changing valid order
+        try:
+            import scriptcad
+            if hasattr(scriptcad, "order_script_statements"):
+                code = scriptcad.order_script_statements(code)
+        except Exception:
+            pass
+
+        initial_obj_count = len(doc.Objects) if doc else 0
+
         success = True
         error_msg = ""
 
         try:
             with redirect_stdout(stdout_buf), redirect_stderr(stderr_buf):
                 exec(code, scope)
+
+            # Auto-display fallback if script defined a ShapeWrapper without explicitly calling .show()
+            if doc and len(doc.Objects) == initial_obj_count:
+                candidate = None
+                cand_name = "Model"
+                preferred = ["rack", "model", "result", "part", "assembly", "solid", "final_part"]
+                for p in preferred:
+                    if p in scope and isinstance(scope[p], scriptcad.ShapeWrapper):
+                        candidate = scope[p]
+                        cand_name = p.capitalize()
+                        break
+                if candidate is None:
+                    for k, v in reversed(list(scope.items())):
+                        if not k.startswith("_") and k not in scriptcad.__all__ and isinstance(v, scriptcad.ShapeWrapper):
+                            candidate = v
+                            cand_name = k.capitalize()
+                            break
+                if candidate is not None:
+                    candidate.show(cand_name)
+                    stdout_buf.write(f"[ScriptCAD] Auto-displayed generated solid: '{cand_name}'\n")
+
             if doc:
+                self._attach_script_source_to_doc(doc, code)
                 doc.commitTransaction()
                 doc.recompute()
         except Exception as e:
@@ -1296,6 +1686,12 @@ class ScriptCADEditorDock(QDockWidget):
                 pass
 
         if success:
+            if doc is not None:
+                self._active_doc_name = getattr(doc, "Name", self._active_doc_name)
+            if not is_live and self.current_filepath is None:
+                self.is_modified = False
+                self._has_model_synced = True
+                self.update_dock_title()
             mode_prefix = "⚡ OpenSCAD Sync" if (is_live and is_scad) else ("OpenSCAD Run" if is_scad else ("⚡ Live Sync" if is_live else "Run"))
             self.status_label.setText(f"<span style='color: #86efac;'>●</span> {mode_prefix} succeeded in {elapsed_ms}ms")
         else:

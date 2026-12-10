@@ -224,29 +224,65 @@ class ShapeWrapper:
 
     # --- Fluent Transforms & Placement ---
 
-    def translate(self, x: float = 0.0, y: float = 0.0, z: float = 0.0) -> "ShapeWrapper":
-        """Translate the shape along X, Y, Z axes."""
+    def translate(self, x: Union[float, List[float], Tuple[float, ...], Any] = 0.0,
+                  y: float = 0.0,
+                  z: float = 0.0) -> "ShapeWrapper":
+        """Translate the shape along X, Y, Z axes, or from a list/tuple/vector [x, y, z]."""
         if Part is None or App is None or self._shape is None:
             return self
-        vec = App.Vector(x, y, z)
+        if isinstance(x, (list, tuple)):
+            tx = float(x[0]) if len(x) > 0 else 0.0
+            ty = float(x[1]) if len(x) > 1 else 0.0
+            tz = float(x[2]) if len(x) > 2 else 0.0
+        elif hasattr(x, "x") and hasattr(x, "y") and hasattr(x, "z"):
+            tx, ty, tz = float(x.x), float(x.y), float(x.z)
+        else:
+            tx, ty, tz = float(x), float(y), float(z)
+
+        vec = App.Vector(tx, ty, tz)
         copied = self._shape.copy()
         copied.translate(vec)
         return ShapeWrapper(copied)
 
-    def at(self, x: float = 0.0, y: float = 0.0, z: float = 0.0) -> "ShapeWrapper":
+    def at(self, x: Union[float, List[float], Tuple[float, ...], Any] = 0.0,
+           y: float = 0.0,
+           z: float = 0.0) -> "ShapeWrapper":
         """Alias for translate(). Moves shape to specified translation offset."""
         return self.translate(x, y, z)
 
-    def rotate(self, axis: Tuple[float, float, float] = (0, 0, 1),
-               angle: float = 0.0,
+    def rotate(self, axis: Union[Tuple[float, float, float], List[float], float, Any] = (0, 0, 1),
+               angle: Optional[float] = None,
                center: Tuple[float, float, float] = (0, 0, 0)) -> "ShapeWrapper":
-        """Rotate the shape around an arbitrary axis by degrees."""
+        """
+        Rotate shape:
+        - Euler rotation list/tuple: `rotate([rx, ry, rz])`
+        - Single angle (around Z): `rotate(45)`
+        - Axis-angle: `rotate(axis=(0, 0, 1), angle=45, center=(0, 0, 0))`
+        """
         if Part is None or App is None or self._shape is None:
             return self
+
+        # Case 1: Euler angles list/tuple: e.g. rotate([0, 15, 0])
+        if isinstance(axis, (list, tuple)) and angle is None:
+            rx = float(axis[0]) if len(axis) > 0 else 0.0
+            ry = float(axis[1]) if len(axis) > 1 else 0.0
+            rz = float(axis[2]) if len(axis) > 2 else 0.0
+            res = self
+            if abs(rx) > 1e-6: res = res.rotate_x(rx)
+            if abs(ry) > 1e-6: res = res.rotate_y(ry)
+            if abs(rz) > 1e-6: res = res.rotate_z(rz)
+            return res
+
+        # Case 2: Single numeric angle rotates around Z
+        if isinstance(axis, (int, float)) and angle is None:
+            return self.rotate_z(float(axis))
+
+        # Case 3: Axis-angle rotation
+        rot_ang = angle if angle is not None else 0.0
         base_pt = App.Vector(*center)
         rot_axis = App.Vector(*axis)
         copied = self._shape.copy()
-        copied.rotate(base_pt, rot_axis, angle)
+        copied.rotate(base_pt, rot_axis, rot_ang)
         return ShapeWrapper(copied)
 
     def rotate_x(self, angle_deg: float) -> "ShapeWrapper":
@@ -585,6 +621,18 @@ class ShapeWrapper:
             print(f"[ScriptCAD Error] BREP export failed: {e}")
             return False
 
+    def save_stl(self, filepath: str, deflection: float = 0.05) -> bool:
+        """Alias for export_stl."""
+        return self.export_stl(filepath, deflection=deflection)
+
+    def save_step(self, filepath: str) -> bool:
+        """Alias for export_step."""
+        return self.export_step(filepath)
+
+    def save_obj(self, filepath: str, deflection: float = 0.05) -> bool:
+        """Alias for export_obj."""
+        return self.export_obj(filepath, deflection=deflection)
+
     # --- Presentation & Display ---
 
     def color(self, r: float, g: float, b: float, a: float = 1.0) -> "ShapeWrapper":
@@ -760,3 +808,200 @@ def import_brep(filepath: str) -> ShapeWrapper:
     except Exception as e:
         print(f"[ScriptCAD Error] Could not import BREP file '{filepath}': {e}")
         return ShapeWrapper()
+
+
+def from_brep(encoded_brep: str) -> ShapeWrapper:
+    """Reconstruct an exact ShapeWrapper from a zlib-compressed base64 B-Rep string."""
+    if Part is None or not encoded_brep:
+        return ShapeWrapper()
+    try:
+        import base64
+        import zlib
+        raw = zlib.decompress(base64.b64decode(encoded_brep.encode("ascii"))).decode("utf-8")
+        sh = Part.Shape()
+        sh.importBrepFromString(raw)
+        return ShapeWrapper(sh)
+    except Exception as e:
+        print(f"[ScriptCAD Error] Could not decode B-Rep geometry: {e}")
+        return ShapeWrapper()
+
+
+def order_script_statements(code: str) -> str:
+    """
+    Topologically order top-level Python statements by variable dependencies
+    when a script defines or mutates parts out of order (e.g., `body -= hole`
+    or `part = body - hole` written before `body = Box(...)`).
+    Returns `code` verbatim if already ordered, on syntax errors, or on cycles.
+    """
+    import ast
+    import heapq
+
+    try:
+        tree = ast.parse(code)
+    except SyntaxError:
+        return code
+
+    stmts = tree.body
+    n = len(stmts)
+    if n <= 1:
+        return code
+
+    def _stmt_info(stmt):
+        reads = set()
+        writes = set()
+        aug_targets = set()
+        is_import = isinstance(stmt, (ast.Import, ast.ImportFrom))
+        is_docstring = (
+            isinstance(stmt, ast.Expr)
+            and isinstance(stmt.value, ast.Constant)
+            and isinstance(stmt.value.value, str)
+        )
+        is_show = False
+        if isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Call):
+            fn = stmt.value.func
+            if (isinstance(fn, ast.Attribute) and fn.attr == "show") or (
+                isinstance(fn, ast.Name) and fn.id == "show"
+            ):
+                is_show = True
+
+        for node in ast.walk(stmt):
+            if isinstance(node, ast.Name):
+                if isinstance(node.ctx, ast.Load):
+                    reads.add(node.id)
+                elif isinstance(node.ctx, ast.Store):
+                    writes.add(node.id)
+            elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                writes.add(node.name)
+            elif isinstance(node, (ast.Import, ast.ImportFrom)):
+                for alias in node.names:
+                    writes.add(alias.asname or alias.name.split(".")[0])
+            elif isinstance(node, ast.AugAssign) and isinstance(node.target, ast.Name):
+                aug_targets.add(node.target.id)
+                reads.add(node.target.id)
+                writes.add(node.target.id)
+
+        pure_defs = writes - reads - aug_targets
+        mutates = (writes & reads) | aug_targets
+        return {
+            "reads": reads,
+            "writes": writes,
+            "pure_defs": pure_defs,
+            "mutates": mutates,
+            "is_import": is_import,
+            "is_docstring": is_docstring,
+            "is_show": is_show,
+        }
+
+    infos = [_stmt_info(s) for s in stmts]
+    all_defined = set()
+    for info in infos:
+        all_defined.update(info["writes"])
+
+    # Fast check: if nothing is used/mutated before its definition, keep verbatim
+    seen_defs = set()
+    out_of_order = False
+    for info in infos:
+        for r in info["reads"]:
+            if r not in seen_defs and r in all_defined:
+                out_of_order = True
+                break
+        if out_of_order:
+            break
+        seen_defs.update(info["writes"])
+    if not out_of_order:
+        return code
+
+    # Map each variable to its initial definition statement
+    init_def: dict[str, int] = {}
+    for idx, info in enumerate(infos):
+        for v in info["pure_defs"]:
+            if v not in init_def:
+                init_def[v] = idx
+    for idx, info in enumerate(infos):
+        for v in info["writes"]:
+            if v not in init_def:
+                init_def[v] = idx
+
+    adj: list[set[int]] = [set() for _ in range(n)]
+    indeg = [0] * n
+
+    def _add_edge(u: int, v: int):
+        if u != v and v not in adj[u]:
+            adj[u].add(v)
+            indeg[v] += 1
+
+    # Keep docstring & imports at the top
+    header_idxs = [i for i, inf in enumerate(infos) if inf["is_import"] or (i == 0 and inf["is_docstring"])]
+    for hi in header_idxs:
+        for j in range(n):
+            if j not in header_idxs:
+                _add_edge(hi, j)
+
+    # Track mutation chains per variable so mutations stay in relative order after init_def
+    last_mut: dict[str, int] = {}
+    for idx, info in enumerate(infos):
+        for r in info["reads"]:
+            if r in init_def and init_def[r] != idx:
+                _add_edge(init_def[r], idx)
+            # .show() or other reads should follow prior mutations of r when possible
+            if info["is_show"] and r in last_mut:
+                _add_edge(last_mut[r], idx)
+        for m in info["mutates"]:
+            if m in init_def and init_def[m] != idx:
+                _add_edge(init_def[m], idx)
+            if m in last_mut:
+                _add_edge(last_mut[m], idx)
+            last_mut[m] = idx
+
+    # Non-show statements reading a variable that is mutated should follow its init_def;
+    # show statements already follow last_mut.
+    heap = [i for i in range(n) if indeg[i] == 0]
+    heapq.heapify(heap)
+    order: list[int] = []
+    while heap:
+        u = heapq.heappop(heap)
+        order.append(u)
+        for v in adj[u]:
+            indeg[v] -= 1
+            if indeg[v] == 0:
+                heapq.heappush(heap, v)
+
+    if len(order) != n:
+        return code
+
+    lines = code.splitlines()
+    blocks: list[str] = []
+    prev_end = 0
+    stmt_blocks: list[str] = []
+    for stmt in stmts:
+        start = stmt.lineno - 1
+        end = getattr(stmt, "end_lineno", stmt.lineno)
+        # Attach contiguous comment lines immediately above this statement
+        c_start = start
+        while c_start > prev_end and lines[c_start - 1].strip().startswith("#"):
+            c_start -= 1
+        stmt_blocks.append("\n".join(lines[c_start:end]))
+        prev_end = end
+
+    for idx in order:
+        blocks.append(stmt_blocks[idx])
+    return "\n".join(blocks) + ("\n" if code.endswith("\n") else "")
+
+
+def show(shape_or_obj: Any,
+         name: str = "Object",
+         color: Optional[Tuple[float, float, float]] = None,
+         transparency: Optional[int] = None,
+         doc=None,
+         as_body: bool = True):
+    """
+    Top-level helper function to display any solid or shape in FreeCAD:
+    `show(model, "MyPart")` or `model.show("MyPart")`.
+    """
+    if isinstance(shape_or_obj, ShapeWrapper):
+        return shape_or_obj.show(name=name, color=color, transparency=transparency, doc=doc, as_body=as_body)
+    elif hasattr(shape_or_obj, "shape"):
+        return ShapeWrapper(shape_or_obj.shape).show(name=name, color=color, transparency=transparency, doc=doc, as_body=as_body)
+    elif hasattr(shape_or_obj, "Shape"):
+        return ShapeWrapper(shape_or_obj.Shape).show(name=name, color=color, transparency=transparency, doc=doc, as_body=as_body)
+    return None

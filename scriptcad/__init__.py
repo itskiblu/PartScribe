@@ -15,18 +15,24 @@ except ImportError:
 
 from .core import (
     ShapeWrapper,
+    show,
     set_partdesign_mode,
     convert_to_body,
     union,
     difference,
     intersection,
     import_step,
-    import_brep
+    import_brep,
+    from_brep,
+    order_script_statements
 )
 from .primitives import (
     Box, Cube, Cylinder, Sphere, Cone, Torus, Wedge, Pipe, Tube,
     Plane, Rectangle, Circle, Arc, Ellipse, Polygon, Spline, Slot, Text,
-    Loft, Extrude, Revolve, Sweep, Helix, Spring, HelixSolid
+    Loft, Extrude, Revolve, Sweep, Helix, Spring, HelixSolid,
+    box, cube, cylinder, sphere, cone, torus, wedge, pipe, tube,
+    plane, rectangle, circle, arc, ellipse, polygon, spline, slot, text,
+    loft, extrude, revolve, sweep, helix, spring, helix_solid
 )
 from .mesh_art import MeshArt
 from .decompiler import decompile, ModelDecompiler, get_document_models
@@ -68,13 +74,17 @@ def active_document(name: str = "ScriptCAD_Project"):
 
 __all__ = [
     "ShapeWrapper",
+    "show",
     "set_partdesign_mode",
     "convert_to_body",
     "union", "difference", "intersection",
-    "import_step", "import_brep",
+    "import_step", "import_brep", "from_brep", "order_script_statements",
     "Box", "Cube", "Cylinder", "Sphere", "Cone", "Torus", "Wedge", "Pipe", "Tube",
     "Plane", "Rectangle", "Circle", "Arc", "Ellipse", "Polygon", "Spline", "Slot", "Text",
     "Loft", "Extrude", "Revolve", "Sweep", "Helix", "Spring", "HelixSolid",
+    "box", "cube", "cylinder", "sphere", "cone", "torus", "wedge", "pipe", "tube",
+    "plane", "rectangle", "circle", "arc", "ellipse", "polygon", "spline", "slot", "text",
+    "loft", "extrude", "revolve", "sweep", "helix", "spring", "helix_solid",
     "MeshArt",
     "decompile", "ModelDecompiler", "get_document_models",
     "is_openscad_code", "transpile_openscad", "run_openscad", "find_openscad_executable",

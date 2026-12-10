@@ -26,6 +26,14 @@ except ImportError:
         Gui = None
 
 
+def _safe_edge_curve(edge):
+    """Safely access edge.Curve without raising OCCError on degenerate edges."""
+    try:
+        return edge.Curve
+    except Exception:
+        return None
+
+
 def sanitize_var_name(name: str) -> str:
     """Convert an object Name or Label into a clean, PEP 8 Python variable identifier."""
     # Replace non-alphanumeric chars with underscore
@@ -230,6 +238,109 @@ class ModelDecompiler:
         except (ValueError, TypeError):
             return format_num(default)
 
+    def _decompile_wire_expr(self, wire, inv_place) -> Optional[str]:
+        """Decompile a single closed 2D wire into a ScriptCAD 2D expression."""
+        edges = getattr(wire, "Edges", [])
+        if not edges:
+            return None
+
+        # Case 1: Single Circular Wire
+        if len(edges) == 1:
+            curve = _safe_edge_curve(edges[0])
+            if curve is not None and ("Circle" in type(curve).__name__
+                                      or getattr(curve, "TypeId", "") in ("Part::GeomCircle", "GeomCircle")):
+                rad = round_val(curve.Radius, self.round_digits)
+                local_center = inv_place.multVec(curve.Center) if inv_place else curve.Center
+                cx = round_val(local_center.x, self.round_digits)
+                cy = round_val(local_center.y, self.round_digits)
+                expr = f"Circle(radius={format_num(rad)})"
+                if abs(cx) > 1e-4 or abs(cy) > 1e-4:
+                    expr += f".at({format_num(cx)}, {format_num(cy)}, 0.0)"
+                return expr
+
+        # Check if wire contains non-linear (curved) edges
+        has_curves = False
+        for e in edges:
+            c = _safe_edge_curve(e)
+            if c is not None and "Line" not in type(c).__name__ and getattr(c, "TypeId", "") not in ("Part::GeomLine", "GeomLine"):
+                has_curves = True
+                break
+
+        local_pts = []
+        if has_curves:
+            # Discretize curved edges so arcs/fillets/slots remain accurate
+            ordered_edges = getattr(wire, "OrderedEdges", edges)
+            for e in ordered_edges:
+                if getattr(e, "Length", 1.0) < 1e-6:
+                    continue
+                c = _safe_edge_curve(e)
+                if c is None:
+                    continue
+                curve_type = type(c).__name__
+                if "Line" in curve_type:
+                    pts = [e.Vertexes[0].Point, e.Vertexes[-1].Point]
+                    if getattr(e, "Orientation", "Forward") == "Reversed":
+                        pts.reverse()
+                else:
+                    try:
+                        pts = e.discretize(Deflection=0.01)
+                    except Exception:
+                        pts = [v.Point for v in getattr(e, "Vertexes", [])]
+                for p_world in pts:
+                    pt = inv_place.multVec(p_world) if inv_place else p_world
+                    local_pts.append((round_val(pt.x, self.round_digits), round_val(pt.y, self.round_digits)))
+        else:
+            raw_verts = getattr(wire, "OrderedVertexes", getattr(wire, "Vertexes", []))
+            for v in raw_verts:
+                pt = inv_place.multVec(v.Point) if inv_place else v.Point
+                local_pts.append((round_val(pt.x, self.round_digits), round_val(pt.y, self.round_digits)))
+
+        if not local_pts:
+            return None
+
+        clean_pts = []
+        for p in local_pts:
+            if not clean_pts or abs(clean_pts[-1][0] - p[0]) > 1e-4 or abs(clean_pts[-1][1] - p[1]) > 1e-4:
+                clean_pts.append(p)
+        if len(clean_pts) >= 4 and abs(clean_pts[0][0] - clean_pts[-1][0]) < 1e-4 and abs(clean_pts[0][1] - clean_pts[-1][1]) < 1e-4:
+            clean_pts = clean_pts[:-1]
+
+        # Case 2: Axis-aligned Rectangle (only when all edges are straight lines)
+        if not has_curves and len(clean_pts) == 4 and len(edges) == 4:
+            xs = [p[0] for p in clean_pts]
+            ys = [p[1] for p in clean_pts]
+            min_x, max_x = min(xs), max(xs)
+            min_y, max_y = min(ys), max(ys)
+            w = round_val(max_x - min_x, self.round_digits)
+            h = round_val(max_y - min_y, self.round_digits)
+            box_corners = {(min_x, min_y), (max_x, min_y), (max_x, max_y), (min_x, max_y)}
+            pts_set = {(p[0], p[1]) for p in clean_pts}
+            if pts_set == box_corners or (len(set(xs)) == 2 and len(set(ys)) == 2):
+                cx = round_val((max_x + min_x) / 2.0, self.round_digits)
+                cy = round_val((max_y + min_y) / 2.0, self.round_digits)
+                if abs(cx) < 1e-4 and abs(cy) < 1e-4:
+                    return f"Rectangle(width={format_num(w)}, height={format_num(h)}, center=True)"
+                expr = f"Rectangle(width={format_num(w)}, height={format_num(h)})"
+                offset_x = round_val(min_x, self.round_digits)
+                offset_y = round_val(min_y, self.round_digits)
+                if abs(offset_x) > 1e-4 or abs(offset_y) > 1e-4:
+                    expr += f".at({format_num(offset_x)}, {format_num(offset_y)}, 0.0)"
+                return expr
+
+        # Case 3: Polygon / closed wire points
+        if len(clean_pts) >= 3:
+            area2d = 0.5 * sum(
+                clean_pts[k][0] * clean_pts[(k + 1) % len(clean_pts)][1] -
+                clean_pts[(k + 1) % len(clean_pts)][0] * clean_pts[k][1]
+                for k in range(len(clean_pts))
+            )
+            if area2d < 0:
+                clean_pts = list(reversed(clean_pts))
+            pts_str = ", ".join(f"({format_num(x)}, {format_num(y)})" for x, y in clean_pts)
+            return f"Polygon([{pts_str}])"
+
+        return None
+
     def decompile_sketch(self, sketch) -> Tuple[str, str]:
         """
         Decompile a Sketcher::SketchObject into a 2D profile representation.
@@ -240,79 +351,35 @@ class ModelDecompiler:
         inv_place = sketch.Placement.inverse() if hasattr(sketch, "Placement") and sketch.Placement else None
 
         if shape and hasattr(shape, "Wires") and shape.Wires:
-            wire = shape.Wires[0]
-            edges = getattr(wire, "Edges", [])
+            wires = list(shape.Wires)
+            if len(wires) == 1:
+                expr = self._decompile_wire_expr(wires[0], inv_place)
+                if expr:
+                    return var_name, f"{var_name} = {expr}"
+            else:
+                # Sort wires by bounding-box area descending so outer profile comes first
+                def _bb_area(w):
+                    bb = w.BoundBox
+                    return max(bb.XLength * bb.YLength, bb.XLength * bb.ZLength, bb.YLength * bb.ZLength)
 
-            # Case 1: Single Circular Wire
-            if len(edges) == 1 and ("Circle" in type(getattr(edges[0], "Curve", None)).__name__
-                                    or getattr(edges[0].Curve, "TypeId", "") in ("Part::GeomCircle", "GeomCircle")):
-                curve = edges[0].Curve
-                rad = round_val(curve.Radius, self.round_digits)
-                if inv_place:
-                    local_center = inv_place.multVec(curve.Center)
-                else:
-                    local_center = curve.Center
-                cx = round_val(local_center.x, self.round_digits)
-                cy = round_val(local_center.y, self.round_digits)
-                line = f"{var_name} = Circle(radius={format_num(rad)})"
-                if abs(cx) > 1e-4 or abs(cy) > 1e-4:
-                    line += f".at({format_num(cx)}, {format_num(cy)}, 0.0)"
-                return var_name, line
-
-            # Case 2: Rectangular Wire or Arbitrary Polygon
-            raw_verts = getattr(wire, "OrderedVertexes", getattr(wire, "Vertexes", []))
-            if raw_verts:
-                local_pts = []
-                for v in raw_verts:
-                    pt = inv_place.multVec(v.Point) if inv_place else v.Point
-                    local_pts.append((round_val(pt.x, self.round_digits), round_val(pt.y, self.round_digits)))
-
-                # Remove duplicate closing/consecutive points
-                clean_pts = []
-                for p in local_pts:
-                    if not clean_pts or abs(clean_pts[-1][0] - p[0]) > 1e-4 or abs(clean_pts[-1][1] - p[1]) > 1e-4:
-                        clean_pts.append(p)
-                if len(clean_pts) >= 4 and abs(clean_pts[0][0] - clean_pts[-1][0]) < 1e-4 and abs(clean_pts[0][1] - clean_pts[-1][1]) < 1e-4:
-                    clean_pts = clean_pts[:-1]
-
-                # Check if rectangular: 4 points, bounding box aligns with edges
-                if len(clean_pts) == 4 and len(edges) == 4:
-                    xs = [p[0] for p in clean_pts]
-                    ys = [p[1] for p in clean_pts]
-                    min_x, max_x = min(xs), max(xs)
-                    min_y, max_y = min(ys), max(ys)
-                    w = round_val(max_x - min_x, self.round_digits)
-                    h = round_val(max_y - min_y, self.round_digits)
-                    # Check if all 4 corners align with bounding box
-                    box_corners = {(min_x, min_y), (max_x, min_y), (max_x, max_y), (min_x, max_y)}
-                    pts_set = {(p[0], p[1]) for p in clean_pts}
-                    if pts_set == box_corners or len(set(xs)) == 2 and len(set(ys)) == 2:
-                        cx = round_val((max_x + min_x) / 2.0, self.round_digits)
-                        cy = round_val((max_y + min_y) / 2.0, self.round_digits)
-                        if abs(cx) < 1e-4 and abs(cy) < 1e-4:
-                            line = f"{var_name} = Rectangle(width={format_num(w)}, height={format_num(h)}, center=True)"
-                        else:
-                            line = f"{var_name} = Rectangle(width={format_num(w)}, height={format_num(h)})"
-                            offset_x = round_val(min_x, self.round_digits)
-                            offset_y = round_val(min_y, self.round_digits)
-                            if abs(offset_x) > 1e-4 or abs(offset_y) > 1e-4:
-                                line += f".at({format_num(offset_x)}, {format_num(offset_y)}, 0.0)"
-                        return var_name, line
-
-                # Case 3: Polygon / closed wire points
-                if len(clean_pts) >= 3:
-                    # Enforce counter-clockwise winding (right-hand normal along +Z in sketch local coordinates)
-                    area2d = 0.5 * sum(
-                        clean_pts[k][0] * clean_pts[(k + 1) % len(clean_pts)][1] -
-                        clean_pts[(k + 1) % len(clean_pts)][0] * clean_pts[k][1]
-                        for k in range(len(clean_pts))
-                    )
-                    if area2d < 0:
-                        clean_pts = list(reversed(clean_pts))
-
-                    pts_str = ", ".join(f"({format_num(x)}, {format_num(y)})" for x, y in clean_pts)
-                    line = f"{var_name} = Polygon([{pts_str}])"
-                    return var_name, line
+                wires_sorted = sorted(wires, key=_bb_area, reverse=True)
+                outer_wire = wires_sorted[0]
+                outer_bb = outer_wire.BoundBox
+                outer_expr = self._decompile_wire_expr(outer_wire, inv_place)
+                if outer_expr:
+                    combined = outer_expr
+                    for inner_w in wires_sorted[1:]:
+                        inner_expr = self._decompile_wire_expr(inner_w, inv_place)
+                        if not inner_expr:
+                            continue
+                        ibb = inner_w.BoundBox
+                        inside = (
+                            ibb.XMin >= outer_bb.XMin - 1e-3 and ibb.XMax <= outer_bb.XMax + 1e-3 and
+                            ibb.YMin >= outer_bb.YMin - 1e-3 and ibb.YMax <= outer_bb.YMax + 1e-3 and
+                            ibb.ZMin >= outer_bb.ZMin - 1e-3 and ibb.ZMax <= outer_bb.ZMax + 1e-3
+                        )
+                        combined = f"({combined} - {inner_expr})" if inside else f"({combined} + {inner_expr})"
+                    return var_name, f"{var_name} = {combined}"
 
         # Fallback default plane
         line = f"{var_name} = Plane(length=10.0, width=10.0)"
@@ -376,15 +443,102 @@ class ModelDecompiler:
                     line += f".at({format_num(cm.x)}, {format_num(cm.y)}, {format_num(cm.z)})"
                 return var_name, line
 
+        # 4. General Vertical Extruded Prism Detection (e.g. rounded polygons / dumb Body_Geometry)
+        if len(solids) == 1 and bb.ZLength > 1e-4:
+            try:
+                bot_faces = []
+                top_faces = []
+                for f in faces:
+                    if "Plane" in type(f.Surface).__name__ or "Plane" in getattr(f.Surface, "TypeId", ""):
+                        nz = f.normalAt(0, 0).z
+                        if abs(abs(nz) - 1.0) < 1e-3:
+                            if abs(f.BoundBox.ZMax - bb.ZMin) < 1e-3:
+                                bot_faces.append(f)
+                            elif abs(f.BoundBox.ZMin - bb.ZMax) < 1e-3:
+                                top_faces.append(f)
+                if len(bot_faces) == 1 and len(top_faces) == 1:
+                    bot_f, top_f = bot_faces[0], top_faces[0]
+                    prism_vol = bot_f.Area * bb.ZLength
+                    if bot_f.Area > 1e-4 and abs(shape.Volume - prism_vol) < 0.35 * max(prism_vol, 1e-6):
+                        outer_expr = self._decompile_wire_expr(bot_f.OuterWire, None)
+                        if outer_expr:
+                            inner_wires = [w for w in getattr(bot_f, "Wires", []) if not w.isSame(bot_f.OuterWire)]
+                            profile_expr = outer_expr
+                            for iw in inner_wires:
+                                inner_expr = self._decompile_wire_expr(iw, None)
+                                if inner_expr:
+                                    profile_expr = f"({profile_expr} - {inner_expr})"
+                            zmin = round_val(bb.ZMin, self.round_digits)
+                            dz = round_val(bb.ZLength, self.round_digits)
+                            at_z = f".at(0.0, 0.0, {format_num(zmin)})" if abs(zmin) > 1e-4 else ""
+                            return var_name, f"{var_name} = {profile_expr}{at_z}.extrude({format_num(dz)})"
+            except Exception:
+                pass
+
         return None
+
+    def _decompile_face_expr(self, face) -> Optional[str]:
+        """Decompile a single Part.Face (used when Pad/Pocket references a Face directly) into a 2D expression."""
+        if face is None or not hasattr(face, "OuterWire") or App is None:
+            return None
+        try:
+            norm = face.normalAt(0, 0)
+        except Exception:
+            norm = App.Vector(0, 0, 1)
+
+        # Build a local coordinate frame on the face
+        if abs(abs(norm.z) - 1.0) < 1e-3:
+            # Horizontal face: keep X/Y world coordinates and just offset Z
+            z_val = round_val(face.BoundBox.ZMin, self.round_digits)
+            inv_place = None
+            trans = f".at(0.0, 0.0, {format_num(z_val)})" if abs(z_val) > 1e-4 else ""
+        else:
+            origin = face.CenterOfMass
+            rot = App.Rotation(App.Vector(0, 0, 1), norm)
+            face_place = App.Placement(origin, rot)
+            inv_place = face_place.inverse()
+            class _TmpFacePlace:
+                Placement = face_place
+            trans = self.extract_placement_calls(_TmpFacePlace())
+
+        outer_expr = self._decompile_wire_expr(face.OuterWire, inv_place)
+        if not outer_expr:
+            return None
+
+        inner_wires = [w for w in getattr(face, "Wires", []) if not w.isSame(face.OuterWire)]
+        expr = outer_expr
+        for iw in inner_wires:
+            inner_expr = self._decompile_wire_expr(iw, inv_place)
+            if inner_expr:
+                expr = f"({expr} - {inner_expr})"
+
+        return fold_chained_transforms(f"{expr}{trans}")
 
     def get_sketch_expr(self, sketch) -> Tuple[str, bool]:
         """
-        Decompile a sketch into an inline RHS expression with folded transforms.
+        Decompile a sketch or face reference into an inline RHS expression with folded transforms.
         Returns (sketch_expression, is_simple).
         """
         if isinstance(sketch, (tuple, list)) and sketch:
-            sketch = sketch[0]
+            base_obj = sketch[0]
+            sub_names = sketch[1] if len(sketch) >= 2 and isinstance(sketch[1], (list, tuple)) else []
+            if (
+                base_obj is not None
+                and getattr(base_obj, "TypeId", "") != "Sketcher::SketchObject"
+                and sub_names
+                and hasattr(base_obj, "Shape")
+                and base_obj.Shape
+            ):
+                for sub in sub_names:
+                    if isinstance(sub, str) and "Face" in sub:
+                        try:
+                            face = base_obj.Shape.getElement(sub)
+                            face_expr = self._decompile_face_expr(face)
+                            if face_expr:
+                                return face_expr, True
+                        except Exception:
+                            pass
+            sketch = base_obj
         if sketch is None:
             return "Plane(length=10.0, width=10.0)", True
 
@@ -460,14 +614,23 @@ class ModelDecompiler:
             return []
 
         matched = []
+        fc_edges = []
         for sub in sub_names:
             if not hasattr(fc_base_obj, "Shape") or not fc_base_obj.Shape:
                 continue
             try:
-                fc_edge = fc_base_obj.Shape.getElement(sub)
+                elem = fc_base_obj.Shape.getElement(sub)
             except Exception:
                 continue
-            if fc_edge is None or not hasattr(fc_edge, "CenterOfMass"):
+            if elem is None:
+                continue
+            if "Face" in sub and hasattr(elem, "Edges"):
+                fc_edges.extend(elem.Edges)
+            elif hasattr(elem, "CenterOfMass") and hasattr(elem, "Length"):
+                fc_edges.append(elem)
+
+        for fc_edge in fc_edges:
+            if not hasattr(fc_edge, "CenterOfMass") or not hasattr(fc_edge, "Length"):
                 continue
 
             fc_com = fc_edge.CenterOfMass
@@ -489,36 +652,28 @@ class ModelDecompiler:
 
         return sorted(matched)
 
-    def detect_cylindrical_pocket_expr(self, feat, prof_obj) -> Optional[str]:
-        """
-        Detect if a PartDesign::Pocket profile is a single circle, and decompile it
-        into a clean, idiomatic Cylinder(...) subtraction rather than an extruded circle face.
-        """
-        if isinstance(prof_obj, (tuple, list)) and prof_obj:
-            prof_obj = prof_obj[0]
-        if not prof_obj or not hasattr(prof_obj, "Shape") or not prof_obj.Shape.Wires:
-            return None
-        edges = prof_obj.Shape.Wires[0].Edges
-        if len(edges) != 1 or "Circle" not in type(edges[0].Curve).__name__:
-            return None
-        curve = edges[0].Curve
-        rad = round_val(curve.Radius, self.round_digits)
-        length = float(getattr(getattr(feat, "Length", None), "Value", getattr(feat, "Length", 10.0)))
-        length = round_val(abs(length), self.round_digits)
-        dir_vec = getattr(feat, "Direction", App.Vector(0, 0, -1) if App else None)
-        if dir_vec is None:
-            return None
-        c = curve.Center
-        cx = round_val(c.x, self.round_digits)
-        cy = round_val(c.y, self.round_digits)
-        cz = round_val(c.z, self.round_digits)
+    def _get_through_depth(self, feat, sim_body=None) -> float:
+        """Estimate a safe cut depth for ThroughAll / UpToLast pockets."""
+        for shape_src in (getattr(sim_body, "shape", None), getattr(feat, "Shape", None)):
+            if shape_src is not None and hasattr(shape_src, "BoundBox"):
+                diag = getattr(shape_src.BoundBox, "DiagonalLength", 0.0)
+                if diag and diag > 1e-3:
+                    return round_val(diag + 10.0, self.round_digits)
+        return 100.0
 
+    def _build_oriented_cylinder_expr(self, rad: float, length: float, center, dir_vec) -> Optional[str]:
+        """Build a Cylinder(...).rotate(...).at(...) expression aligned with dir_vec starting at center."""
+        if dir_vec is None or center is None:
+            return None
         rad_str = format_num(rad)
         len_str = format_num(length)
+        cx = round_val(center.x, self.round_digits)
+        cy = round_val(center.y, self.round_digits)
+        cz = round_val(center.z, self.round_digits)
 
         # Downward along -Z
         if abs(dir_vec.x) < 1e-3 and abs(dir_vec.y) < 1e-3 and abs(dir_vec.z - (-1.0)) < 1e-3:
-            bz = round_val(c.z - length, self.round_digits)
+            bz = round_val(center.z - length, self.round_digits)
             return fold_chained_transforms(f"Cylinder(radius={rad_str}, height={len_str}).at({format_num(cx)}, {format_num(cy)}, {format_num(bz)})")
         # Horizontal along -Y
         elif abs(dir_vec.x) < 1e-3 and abs(dir_vec.y - (-1.0)) < 1e-3 and abs(dir_vec.z) < 1e-3:
@@ -535,16 +690,46 @@ class ModelDecompiler:
         # Upward along +Z
         elif abs(dir_vec.x) < 1e-3 and abs(dir_vec.y) < 1e-3 and abs(dir_vec.z - 1.0) < 1e-3:
             return fold_chained_transforms(f"Cylinder(radius={rad_str}, height={len_str}).at({format_num(cx)}, {format_num(cy)}, {format_num(cz)})")
-
         return None
+
+    def detect_cylindrical_pocket_expr(self, feat, prof_obj, sim_body=None) -> Optional[str]:
+        """
+        Detect if a PartDesign::Pocket profile is a single circle, and decompile it
+        into a clean, idiomatic Cylinder(...) subtraction rather than an extruded circle face.
+        """
+        if isinstance(prof_obj, (tuple, list)) and prof_obj:
+            prof_obj = prof_obj[0]
+        if not prof_obj or not hasattr(prof_obj, "Shape") or not prof_obj.Shape.Wires:
+            return None
+        if len(prof_obj.Shape.Wires) != 1:
+            return None
+        edges = prof_obj.Shape.Wires[0].Edges
+        if len(edges) != 1:
+            return None
+        curve = _safe_edge_curve(edges[0])
+        if curve is None or "Circle" not in type(curve).__name__:
+            return None
+        if getattr(feat, "Midplane", False):
+            return None
+        rad = round_val(curve.Radius, self.round_digits)
+        pocket_type = getattr(feat, "Type", "Length")
+        if pocket_type in ("ThroughAll", "UpToLast", "UpToFirst"):
+            length = self._get_through_depth(feat, sim_body)
+        else:
+            length = float(getattr(getattr(feat, "Length", None), "Value", getattr(feat, "Length", 10.0)))
+            length = round_val(abs(length), self.round_digits)
+        dir_vec = getattr(feat, "Direction", App.Vector(0, 0, -1) if App else None)
+        return self._build_oriented_cylinder_expr(rad, length, curve.Center, dir_vec)
 
     def get_circle_radius_val(self, prof_obj) -> str:
         """Extract circle radius string if profile is circular."""
         if not prof_obj or not hasattr(prof_obj, "Shape") or not prof_obj.Shape.Wires:
             return ""
         edges = prof_obj.Shape.Wires[0].Edges
-        if len(edges) == 1 and "Circle" in type(edges[0].Curve).__name__:
-            return format_num(round_val(edges[0].Curve.Radius, self.round_digits))
+        if len(edges) == 1:
+            curve = _safe_edge_curve(edges[0])
+            if curve is not None and "Circle" in type(curve).__name__:
+                return format_num(round_val(curve.Radius, self.round_digits))
         return ""
 
     def get_human_feature_comment(self, feat, default_desc: str = "") -> str:
@@ -666,10 +851,16 @@ class ModelDecompiler:
             profile = getattr(base_feat, "Profile", None)
             sketch_expr, _ = self.get_sketch_expr(profile)
             length_str = self.extract_param_or_val(base_feat, "Length", 10.0)
-            if getattr(base_feat, "Reversed", False):
-                length_str = f"-{length_str}"
-            trans = self.extract_placement_calls(base_feat)
-            base_expr = fold_chained_transforms(f"{sketch_expr}.extrude({length_str}){trans}")
+            if getattr(base_feat, "Midplane", False):
+                try:
+                    half_str = format_num(float(length_str) / 2.0)
+                except ValueError:
+                    half_str = f"({length_str}) / 2.0"
+                base_expr = fold_chained_transforms(f"({sketch_expr}.extrude({half_str}) + {sketch_expr}.extrude(-{half_str}))")
+            else:
+                if getattr(base_feat, "Reversed", False):
+                    length_str = f"-{length_str}"
+                base_expr = fold_chained_transforms(f"{sketch_expr}.extrude({length_str})")
             comment = self.get_human_feature_comment(base_feat, "Base plate")
             self.lines.append(f"{comment}")
             self.lines.append(f"{model_var} = {base_expr}")
@@ -678,18 +869,42 @@ class ModelDecompiler:
             profile = getattr(base_feat, "Profile", None)
             sketch_expr, _ = self.get_sketch_expr(profile)
             angle_str = self.extract_param_or_val(base_feat, "Angle", 360.0)
-            trans = self.extract_placement_calls(base_feat)
-            base_expr = fold_chained_transforms(f"{sketch_expr}.revolve(angle={angle_str}){trans}")
+            base_expr = fold_chained_transforms(f"{sketch_expr}.revolve(angle={angle_str})")
             comment = self.get_human_feature_comment(base_feat, "Revolved body")
             self.lines.append(f"{comment}")
             self.lines.append(f"{model_var} = {base_expr}")
             sim_body = eval_sim(base_expr)
         else:
-            prim_expr = self.decompile_primitive_expr(base_feat)
-            comment = self.get_human_feature_comment(base_feat, "Base feature")
-            self.lines.append(f"{comment}")
-            self.lines.append(f"{model_var} = {prim_expr}")
-            sim_body = eval_sim(prim_expr)
+            src_json = getattr(base_feat, "ScriptCAD_Source", "") or getattr(body, "ScriptCAD_Source", "")
+            replayed = False
+            if src_json and base_type in ("Part::Feature", "PartDesign::Feature", "PartDesign::FeatureBase"):
+                try:
+                    import json
+                    payload = json.loads(src_json)
+                    src_code = payload.get("code", "")
+                    src_var = payload.get("var", model_var)
+                    if src_code:
+                        for ln in src_code.splitlines():
+                            self.lines.append(ln)
+                        if src_var != model_var:
+                            self.lines.append(f"{model_var} = {src_var}")
+                        safe_builtins = {
+                            "range": range, "len": len, "list": list, "tuple": tuple,
+                            "int": int, "float": float, "abs": abs, "min": min, "max": max, "round": round,
+                        }
+                        exec_locals = dict(sim_env)
+                        exec(src_code, {"__builtins__": safe_builtins}, exec_locals)
+                        sim_body = exec_locals.get(src_var)
+                        replayed = True
+                except Exception:
+                    replayed = False
+
+            if not replayed:
+                prim_expr = self.decompile_primitive_expr(base_feat)
+                comment = self.get_human_feature_comment(base_feat, "Base feature")
+                self.lines.append(f"{comment}")
+                self.lines.append(f"{model_var} = {prim_expr}")
+                sim_body = eval_sim(prim_expr)
 
         # 2. Sequential Features
         i = 1
@@ -698,27 +913,23 @@ class ModelDecompiler:
             feat = chain[i]
             feat_type = getattr(feat, "TypeId", "")
 
-            # Group consecutive Fillets with matching radius
+            # PartDesign::FeatureBase simply wraps chain[0] (Body_Geometry); skip duplicate step
+            if feat_type == "PartDesign::FeatureBase":
+                i += 1
+                continue
+
+            # Fillet feature (process each sequentially so sim_body topology stays in sync)
             if feat_type in ("PartDesign::Fillet", "Part::Fillet"):
                 start_i = i
                 rad_str, fallback_edges = self.extract_fillet_data(feat)
-                fillet_group = [feat]
-                while i + 1 < n and getattr(chain[i + 1], "TypeId", "") in ("PartDesign::Fillet", "Part::Fillet"):
-                    next_rad, _ = self.extract_fillet_data(chain[i + 1])
-                    if next_rad == rad_str:
-                        fillet_group.append(chain[i + 1])
-                        i += 1
-                    else:
-                        break
 
                 matched_edges = []
                 if sim_body is not None:
-                    for f_item in fillet_group:
-                        base_tuple = getattr(f_item, "Base", None)
-                        if isinstance(base_tuple, (tuple, list)) and len(base_tuple) >= 2:
-                            base_obj = base_tuple[0]
-                            sub_names = [s for s in base_tuple[1] if isinstance(s, str) and "Edge" in s]
-                            matched_edges.extend(self.find_matching_edge_indices(sim_body, base_obj, sub_names))
+                    base_tuple = getattr(feat, "Base", None)
+                    if isinstance(base_tuple, (tuple, list)) and len(base_tuple) >= 2:
+                        base_obj = base_tuple[0]
+                        sub_names = [s for s in base_tuple[1] if isinstance(s, str) and ("Edge" in s or "Face" in s)]
+                        matched_edges.extend(self.find_matching_edge_indices(sim_body, base_obj, sub_names))
 
                 matched_edges = sorted(list(set(matched_edges)))
                 final_edges = matched_edges if matched_edges else fallback_edges
@@ -762,26 +973,17 @@ class ModelDecompiler:
                 i += 1
                 continue
 
-            # Group consecutive Chamfers with matching distance
+            # Chamfer feature (process each sequentially so sim_body topology stays in sync)
             elif feat_type in ("PartDesign::Chamfer", "Part::Chamfer"):
                 dist_str, fallback_edges = self.extract_chamfer_data(feat)
-                chamfer_group = [feat]
-                while i + 1 < n and getattr(chain[i + 1], "TypeId", "") in ("PartDesign::Chamfer", "Part::Chamfer"):
-                    next_dist, _ = self.extract_chamfer_data(chain[i + 1])
-                    if next_dist == dist_str:
-                        chamfer_group.append(chain[i + 1])
-                        i += 1
-                    else:
-                        break
 
                 matched_edges = []
                 if sim_body is not None:
-                    for c_item in chamfer_group:
-                        base_tuple = getattr(c_item, "Base", None)
-                        if isinstance(base_tuple, (tuple, list)) and len(base_tuple) >= 2:
-                            base_obj = base_tuple[0]
-                            sub_names = [s for s in base_tuple[1] if isinstance(s, str) and "Edge" in s]
-                            matched_edges.extend(self.find_matching_edge_indices(sim_body, base_obj, sub_names))
+                    base_tuple = getattr(feat, "Base", None)
+                    if isinstance(base_tuple, (tuple, list)) and len(base_tuple) >= 2:
+                        base_obj = base_tuple[0]
+                        sub_names = [s for s in base_tuple[1] if isinstance(s, str) and ("Edge" in s or "Face" in s)]
+                        matched_edges.extend(self.find_matching_edge_indices(sim_body, base_obj, sub_names))
 
                 matched_edges = sorted(list(set(matched_edges)))
                 final_edges = matched_edges if matched_edges else fallback_edges
@@ -822,7 +1024,7 @@ class ModelDecompiler:
             elif feat_type == "PartDesign::Pocket":
                 profile = getattr(feat, "Profile", None)
                 prof_obj = profile[0] if isinstance(profile, (tuple, list)) and profile else profile
-                cyl_expr = self.detect_cylindrical_pocket_expr(feat, prof_obj)
+                cyl_expr = self.detect_cylindrical_pocket_expr(feat, prof_obj, sim_body=sim_body)
                 if cyl_expr:
                     dir_vec = getattr(feat, "Direction", None)
                     if dir_vec and abs(dir_vec.z) > 0.5:
@@ -840,11 +1042,16 @@ class ModelDecompiler:
                     continue
 
                 sketch_expr, _ = self.get_sketch_expr(profile)
-                length_str = self.extract_param_or_val(feat, "Length", 10.0)
-                try:
-                    length_val = float(length_str)
-                except ValueError:
-                    length_val = 10.0
+                pocket_type = getattr(feat, "Type", "Length")
+                if pocket_type in ("ThroughAll", "UpToLast", "UpToFirst"):
+                    length_val = self._get_through_depth(feat, sim_body)
+                    length_str = format_num(length_val)
+                else:
+                    length_str = self.extract_param_or_val(feat, "Length", 10.0)
+                    try:
+                        length_val = float(length_str)
+                    except ValueError:
+                        length_val = 10.0
 
                 sketch_shape = getattr(prof_obj, "Shape", None)
                 sketch_norm = None
@@ -856,17 +1063,20 @@ class ModelDecompiler:
                 if sketch_norm is None and hasattr(prof_obj, "Placement") and prof_obj.Placement:
                     sketch_norm = prof_obj.Placement.Rotation.multVec(App.Vector(0, 0, 1))
 
-                feat_dir = getattr(feat, "Direction", None)
-                is_reversed = getattr(feat, "Reversed", False)
-                if feat_dir and sketch_norm and feat_dir.dot(sketch_norm) < -0.1:
-                    length_str = format_num(-abs(length_val))
-                elif is_reversed:
-                    length_str = format_num(abs(length_val))
+                if getattr(feat, "Midplane", False):
+                    half_str = format_num(abs(length_val) / 2.0)
+                    tool_expr = fold_chained_transforms(f"({sketch_expr}.extrude({half_str}) + {sketch_expr}.extrude(-{half_str}))")
                 else:
-                    length_str = format_num(-abs(length_val))
+                    feat_dir = getattr(feat, "Direction", None)
+                    is_reversed = getattr(feat, "Reversed", False)
+                    if feat_dir and sketch_norm and feat_dir.dot(sketch_norm) < -0.1:
+                        length_str = format_num(-abs(length_val))
+                    elif is_reversed:
+                        length_str = format_num(abs(length_val))
+                    else:
+                        length_str = format_num(-abs(length_val))
+                    tool_expr = fold_chained_transforms(f"{sketch_expr}.extrude({length_str})")
 
-                trans = self.extract_placement_calls(feat)
-                tool_expr = fold_chained_transforms(f"{sketch_expr}.extrude({length_str}){trans}")
                 comment = self.get_human_feature_comment(feat, "Recess cutout")
                 self.lines.append(f"\n{comment}")
                 self.lines.append(f"{model_var} -= {tool_expr}")
@@ -880,16 +1090,73 @@ class ModelDecompiler:
             # Subtractive Hole: model -= Cylinder(...)
             elif feat_type == "PartDesign::Hole":
                 dia = float(getattr(getattr(feat, "Diameter", None), "Value", getattr(feat, "Diameter", 6.0)))
-                depth = float(getattr(getattr(feat, "Depth", None), "Value", getattr(feat, "Depth", 10.0)))
-                trans = self.extract_placement_calls(feat)
-                tool_expr = fold_chained_transforms(f"Cylinder(radius={format_num(dia / 2.0)}, height={format_num(depth)}){trans}")
+                depth_type = getattr(feat, "DepthType", "Dimension")
+                if depth_type in ("ThroughAll", "UpToFirst"):
+                    depth = self._get_through_depth(feat, sim_body)
+                else:
+                    depth = float(getattr(getattr(feat, "Depth", None), "Value", getattr(feat, "Depth", 10.0)))
+                    depth = round_val(abs(depth), self.round_digits)
+
+                profile = getattr(feat, "Profile", None)
+                prof_obj = profile[0] if isinstance(profile, (tuple, list)) and profile else profile
+                sub_names = (
+                    profile[1]
+                    if isinstance(profile, (tuple, list)) and len(profile) >= 2 and isinstance(profile[1], (list, tuple))
+                    else []
+                )
+                dir_vec = getattr(feat, "Direction", App.Vector(0, 0, -1) if App else None)
+                if dir_vec is not None and getattr(feat, "Reversed", False):
+                    dir_vec = -dir_vec
+
+                hole_exprs = []
+                seen_centers = set()
+                candidate_edges = []
+                if (
+                    prof_obj is not None
+                    and getattr(prof_obj, "TypeId", "") != "Sketcher::SketchObject"
+                    and sub_names
+                    and hasattr(prof_obj, "Shape")
+                    and prof_obj.Shape
+                ):
+                    for sub in sub_names:
+                        if isinstance(sub, str) and "Face" in sub:
+                            try:
+                                face = prof_obj.Shape.getElement(sub)
+                                if hasattr(face, "OuterWire") and face.OuterWire:
+                                    candidate_edges.extend(face.OuterWire.Edges)
+                                elif hasattr(face, "Edges"):
+                                    candidate_edges.extend(face.Edges)
+                            except Exception:
+                                pass
+                elif prof_obj and hasattr(prof_obj, "Shape") and prof_obj.Shape and hasattr(prof_obj.Shape, "Edges"):
+                    candidate_edges = list(prof_obj.Shape.Edges)
+
+                for e in candidate_edges:
+                    curve = _safe_edge_curve(e)
+                    if curve is not None and "Circle" in type(curve).__name__:
+                        c = curve.Center
+                        ckey = (round(c.x, 3), round(c.y, 3), round(c.z, 3))
+                        if ckey in seen_centers:
+                            continue
+                        seen_centers.add(ckey)
+                        cyl_e = self._build_oriented_cylinder_expr(dia / 2.0, depth, c, dir_vec)
+                        if cyl_e:
+                            hole_exprs.append(cyl_e)
+
+                if not hole_exprs:
+                    trans = self.extract_placement_calls(feat)
+                    hole_exprs.append(
+                        fold_chained_transforms(f"Cylinder(radius={format_num(dia / 2.0)}, height={format_num(depth)}){trans}")
+                    )
+
                 comment = self.get_human_feature_comment(feat, "Mounting hole")
                 self.lines.append(f"\n{comment}")
-                self.lines.append(f"{model_var} -= {tool_expr}")
-                if sim_body is not None:
-                    tool_shape = eval_sim(tool_expr)
-                    if tool_shape is not None:
-                        sim_body = sim_body - tool_shape
+                for tool_expr in hole_exprs:
+                    self.lines.append(f"{model_var} -= {tool_expr}")
+                    if sim_body is not None:
+                        tool_shape = eval_sim(tool_expr)
+                        if tool_shape is not None:
+                            sim_body = sim_body - tool_shape
                 i += 1
                 continue
 
@@ -914,15 +1181,19 @@ class ModelDecompiler:
                 if sketch_norm is None and hasattr(prof_obj, "Placement") and prof_obj.Placement:
                     sketch_norm = prof_obj.Placement.Rotation.multVec(App.Vector(0, 0, 1))
 
-                feat_dir = getattr(feat, "Direction", None)
-                is_reversed = getattr(feat, "Reversed", False)
-                if feat_dir and sketch_norm and feat_dir.dot(sketch_norm) < -0.1:
-                    length_val = -length_val
-                if is_reversed:
-                    length_val = -length_val
-                length_str = format_num(length_val)
+                if getattr(feat, "Midplane", False):
+                    half_str = format_num(abs(length_val) / 2.0)
+                    tool_expr = fold_chained_transforms(f"({sketch_expr}.extrude({half_str}) + {sketch_expr}.extrude(-{half_str}))")
+                else:
+                    feat_dir = getattr(feat, "Direction", None)
+                    is_reversed = getattr(feat, "Reversed", False)
+                    if feat_dir and sketch_norm and feat_dir.dot(sketch_norm) < -0.1:
+                        length_val = -length_val
+                    if is_reversed:
+                        length_val = -length_val
+                    length_str = format_num(length_val)
+                    tool_expr = fold_chained_transforms(f"{sketch_expr}.extrude({length_str})")
 
-                trans = self.extract_placement_calls(feat)
                 if "Polygon" in sketch_expr:
                     default_desc = "Side gusset / rib"
                 elif "Rectangle" in sketch_expr:
@@ -932,7 +1203,6 @@ class ModelDecompiler:
                 comment = self.get_human_feature_comment(feat, default_desc)
                 self.lines.append(f"\n{comment}")
 
-                tool_expr = fold_chained_transforms(f"{sketch_expr}.extrude({length_str}){trans}")
                 self.lines.append(f"{model_var} += {tool_expr}")
                 if sim_body is not None:
                     tool_shape = eval_sim(tool_expr)
@@ -969,9 +1239,99 @@ class ModelDecompiler:
                 i += 1
                 continue
 
+            elif feat_type == "PartDesign::Mirrored":
+                mirror_plane = getattr(feat, "MirrorPlane", None)
+                plane_name = "YZ"
+                if isinstance(mirror_plane, (tuple, list)) and mirror_plane:
+                    mp_obj = mirror_plane[0]
+                    mp_label = (getattr(mp_obj, "Name", "") + " " + getattr(mp_obj, "Label", "")).upper()
+                    if "XZ" in mp_label:
+                        plane_name = "XZ"
+                    elif "XY" in mp_label:
+                        plane_name = "XY"
+                self.lines.append(f"\n# Mirrored feature")
+                self.lines.append(f"{model_var} = {model_var} + {model_var}.mirror(plane=\"{plane_name}\")")
+                if sim_body is not None:
+                    try:
+                        sim_body = sim_body + sim_body.mirror(plane=plane_name)
+                    except Exception:
+                        pass
+                i += 1
+                continue
+
+            elif feat_type == "PartDesign::Thickness":
+                val = abs(float(getattr(getattr(feat, "Value", None), "Value", getattr(feat, "Value", 1.5))))
+                self.lines.append(f"\n# Shell / Thickness")
+                self.lines.append(f"{model_var} = {model_var}.shell(thickness={format_num(val)})")
+                if sim_body is not None:
+                    try:
+                        sim_body = sim_body.shell(thickness=val)
+                    except Exception:
+                        pass
+                i += 1
+                continue
+
+            elif feat_type in ("PartDesign::Revolution", "PartDesign::Groove"):
+                profile = getattr(feat, "Profile", None)
+                sketch_expr, _ = self.get_sketch_expr(profile)
+                angle_str = self.extract_param_or_val(feat, "Angle", 360.0)
+                op = "-=" if feat_type == "PartDesign::Groove" else "+="
+                tool_expr = fold_chained_transforms(f"{sketch_expr}.revolve(angle={angle_str})")
+                self.lines.append(f"\n# {'Groove' if op == '-=' else 'Revolution'}")
+                self.lines.append(f"{model_var} {op} {tool_expr}")
+                if sim_body is not None:
+                    tool_shape = eval_sim(tool_expr)
+                    if tool_shape is not None:
+                        sim_body = (sim_body - tool_shape) if op == "-=" else (sim_body + tool_shape)
+                i += 1
+                continue
+
+            elif feat_type.startswith("PartDesign::Additive") or feat_type.startswith("PartDesign::Subtractive"):
+                is_sub = feat_type.startswith("PartDesign::Subtractive")
+                prim_map = {
+                    "Box": "Part::Box",
+                    "Cylinder": "Part::Cylinder",
+                    "Sphere": "Part::Sphere",
+                    "Cone": "Part::Cone",
+                }
+                suffix = feat_type.replace("PartDesign::Additive", "").replace("PartDesign::Subtractive", "")
+                if suffix in prim_map:
+                    orig_type = feat_type
+                    trans = self.extract_placement_calls(feat)
+                    if suffix == "Box":
+                        l = self.extract_param_or_val(feat, "Length", 10.0)
+                        w = self.extract_param_or_val(feat, "Width", 10.0)
+                        h = self.extract_param_or_val(feat, "Height", 10.0)
+                        tool_expr = fold_chained_transforms(f"Box(length={l}, width={w}, height={h}){trans}")
+                    elif suffix == "Cylinder":
+                        r = self.extract_param_or_val(feat, "Radius", 5.0)
+                        h = self.extract_param_or_val(feat, "Height", 10.0)
+                        tool_expr = fold_chained_transforms(f"Cylinder(radius={r}, height={h}){trans}")
+                    elif suffix == "Sphere":
+                        r = self.extract_param_or_val(feat, "Radius", 5.0)
+                        tool_expr = fold_chained_transforms(f"Sphere(radius={r}){trans}")
+                    else:
+                        r1 = self.extract_param_or_val(feat, "Radius1", 2.0)
+                        r2 = self.extract_param_or_val(feat, "Radius2", 4.0)
+                        h = self.extract_param_or_val(feat, "Height", 10.0)
+                        tool_expr = fold_chained_transforms(f"Cone(radius1={r1}, radius2={r2}, height={h}){trans}")
+                    op = "-=" if is_sub else "+="
+                    self.lines.append(f"\n# {orig_type.split('::')[-1]}")
+                    self.lines.append(f"{model_var} {op} {tool_expr}")
+                    if sim_body is not None:
+                        tool_shape = eval_sim(tool_expr)
+                        if tool_shape is not None:
+                            sim_body = (sim_body - tool_shape) if is_sub else (sim_body + tool_shape)
+                    i += 1
+                    continue
+
             # Fallback for unrecognized features
             self.decompile_object(feat)
             i += 1
+
+        body_trans = self.extract_placement_calls(body)
+        if body_trans:
+            self.lines.append(f"{model_var} = {model_var}{body_trans}")
 
         return model_var
 
@@ -995,6 +1355,24 @@ class ModelDecompiler:
             return self.name_map.get(obj_name, "")
 
         type_id = getattr(obj, "TypeId", "")
+
+        if type_id == "App::Link":
+            linked = getattr(obj, "LinkedObject", None)
+            if linked is not None:
+                self.visited.add(obj_name)
+                var_name = self.get_var_name(obj)
+                linked_var = self.decompile_object(linked)
+                if linked_var:
+                    link_trans = self.extract_placement_calls(obj)
+                    if not link_trans and hasattr(obj, "LinkPlacement"):
+                        # Fallback to LinkPlacement if Placement is identity
+                        lp = obj.LinkPlacement
+                        if lp and (lp.Base.Length > 1e-4 or abs(lp.Rotation.Angle) > 1e-4):
+                            class _TmpPlacementObj:
+                                Placement = lp
+                            link_trans = self.extract_placement_calls(_TmpPlacementObj())
+                    self.lines.append(f"{var_name} = {linked_var}{link_trans}")
+                    return var_name
 
         # 0. Intercept PartDesign::Body or features belonging to a PartDesign::Body
         if type_id == "PartDesign::Body":
@@ -1335,6 +1713,36 @@ class ModelDecompiler:
         self.lines.append(f"{var_name} = Box(10.0, 10.0, 10.0)  # Placeholder for {obj.Label}")
         return var_name
 
+    def _get_parent_part_placement_calls(self, obj) -> str:
+        """Collect combined Placement transforms from enclosing App::Part assembly containers."""
+        if App is None or obj is None or not hasattr(obj, "InList"):
+            return ""
+        parts = []
+        curr = obj
+        seen_names = set()
+        while curr is not None and hasattr(curr, "InList"):
+            parent_part = None
+            for p in curr.InList:
+                if getattr(p, "TypeId", "") == "App::Part" and getattr(p, "Name", "") not in seen_names:
+                    parent_part = p
+                    break
+            if parent_part is None:
+                break
+            seen_names.add(parent_part.Name)
+            parts.append(parent_part)
+            curr = parent_part
+        if not parts:
+            return ""
+        combined = App.Placement()
+        for p in reversed(parts):
+            if hasattr(p, "Placement") and p.Placement is not None:
+                combined = combined.multiply(p.Placement)
+        if combined.Base.Length <= 1e-4 and abs(combined.Rotation.Angle) <= 1e-4:
+            return ""
+        class _TmpPartPlacement:
+            Placement = combined
+        return self.extract_placement_calls(_TmpPartPlacement())
+
     def generate_script(self, target_obj_or_list=None, whole_model: bool = False) -> str:
         """
         Decompiles the provided object(s) or document root objects,
@@ -1411,10 +1819,21 @@ class ModelDecompiler:
         out.extend(self.lines)
         out.append("")
 
-        # Final show() call
+        # Final show() call (ensure unique names so assembly parts with matching Labels don't overwrite)
+        used_show_labels: Set[str] = set()
         for t, v_name in final_vars:
-            label = getattr(t, "Label", "Model")
-            out.append(f'{v_name}.show("{label}")')
+            base_label = getattr(t, "Label", None) or getattr(t, "Name", "Model")
+            show_label = base_label
+            if show_label in used_show_labels:
+                show_label = getattr(t, "Name", f"{base_label}_{len(used_show_labels) + 1}")
+                if show_label in used_show_labels:
+                    show_label = f"{show_label}_{len(used_show_labels) + 1}"
+            used_show_labels.add(show_label)
+            # Apply parent App::Part assembly placement if any
+            part_trans = self._get_parent_part_placement_calls(t)
+            if part_trans:
+                out.append(f'{v_name} = {v_name}{part_trans}')
+            out.append(f'{v_name}.show("{show_label}")')
 
         return "\n".join(out)
 
@@ -1457,12 +1876,23 @@ def get_document_models(doc=None) -> List[Any]:
                        "App::DocumentObjectGroup", "App::Annotation", "App::Part"):
             continue
 
+        if type_id == "App::Link" and getattr(o, "LinkedObject", None) is not None:
+            linked_consumers = [
+                p for p in getattr(o, "InList", [])
+                if (hasattr(p, "Shape") or getattr(p, "TypeId", "") == "PartDesign::Body")
+                and getattr(p, "TypeId", "") not in ("App::DocumentObjectGroup", "App::Part", "App::Link")
+            ]
+            if not linked_consumers:
+                seen.add(o.Name)
+                models.append(o)
+            continue
+
         if hasattr(o, "Shape") and o.Shape is not None and o.Shape.isValid():
             # Check if this shape is an input/child to another shape feature or body
             shape_consumers = [
                 p for p in getattr(o, "InList", [])
                 if (hasattr(p, "Shape") or getattr(p, "TypeId", "") == "PartDesign::Body")
-                and getattr(p, "TypeId", "") not in ("App::DocumentObjectGroup", "App::Part")
+                and getattr(p, "TypeId", "") not in ("App::DocumentObjectGroup", "App::Part", "App::Link")
             ]
             if not shape_consumers:
                 seen.add(o.Name)

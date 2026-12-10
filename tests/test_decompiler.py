@@ -399,6 +399,268 @@ class TestModelDecompiler(unittest.TestCase):
         finally:
             App.closeDocument(doc.Name)
 
+    def test_round_trip_multiwire_sketch_through_all_pocket_and_midplane(self):
+        """Verify multi-wire sketch, ThroughAll pocket, and XZ_Plane Midplane Pad round-trip accurately."""
+        import Part
+        import Sketcher
+        import scriptcad as sc
+
+        body = self.doc.addObject("PartDesign::Body", "Body")
+        sk1 = body.newObject("Sketcher::SketchObject", "Sketch")
+        sk1.addGeometry(Part.LineSegment(App.Vector(-20, -15, 0), App.Vector(20, -15, 0)))
+        sk1.addGeometry(Part.LineSegment(App.Vector(20, -15, 0), App.Vector(20, 15, 0)))
+        sk1.addGeometry(Part.LineSegment(App.Vector(20, 15, 0), App.Vector(-20, 15, 0)))
+        sk1.addGeometry(Part.LineSegment(App.Vector(-20, 15, 0), App.Vector(-20, -15, 0)))
+        for i in range(4):
+            sk1.addConstraint(Sketcher.Constraint("Coincident", i, 2, (i + 1) % 4, 1))
+        sk1.addGeometry(Part.Circle(App.Vector(-5, 0, 0), App.Vector(0, 0, 1), 3.0))
+        pad1 = body.newObject("PartDesign::Pad", "Pad")
+        pad1.Profile = sk1
+        pad1.Length = 10.0
+        self.doc.recompute()
+
+        sk2 = body.newObject("Sketcher::SketchObject", "Sketch001")
+        sk2.Placement = App.Placement(App.Vector(0, 0, 10), App.Rotation())
+        sk2.addGeometry(Part.Circle(App.Vector(10, 0, 0), App.Vector(0, 0, 1), 4.0))
+        pocket = body.newObject("PartDesign::Pocket", "Pocket")
+        pocket.Profile = sk2
+        pocket.Type = "ThroughAll"
+        pocket.Length = 5.0
+        self.doc.recompute()
+
+        code = decompile(body, doc=self.doc)
+        exec_globals = {name: getattr(sc, name) for name in dir(sc) if not name.startswith("_")}
+        exec_locals = {}
+        exec(code, exec_globals, exec_locals)
+        res_body = exec_locals["body"]
+        self.assertAlmostEqual(res_body.shape.Volume, body.Shape.Volume, places=1)
+
+        # Also test XZ_Plane + Midplane Pad does not double-rotate
+        body2 = self.doc.addObject("PartDesign::Body", "MidBody")
+        sk3 = body2.newObject("Sketcher::SketchObject", "SketchXZ")
+        sk3.AttachmentSupport = [(self.doc.getObject("XZ_Plane"), "")]
+        sk3.MapMode = "FlatFace"
+        sk3.addGeometry(Part.Circle(App.Vector(0, 0, 0), App.Vector(0, 0, 1), 10.0))
+        pad2 = body2.newObject("PartDesign::Pad", "MidPad")
+        pad2.Profile = sk3
+        pad2.Length = 25.0
+        pad2.Midplane = True
+        self.doc.recompute()
+
+        code2 = decompile(body2, doc=self.doc)
+        exec_locals2 = {}
+        exec(code2, exec_globals, exec_locals2)
+        res_body2 = exec_locals2["mid_body"]
+        self.assertAlmostEqual(res_body2.shape.Volume, body2.Shape.Volume, places=1)
+        self.assertAlmostEqual(res_body2.shape.BoundBox.YLength, 25.0, places=1)
+
+        # Also test PartDesign::Hole uses Profile circle positions
+        body3 = self.doc.addObject("PartDesign::Body", "HoleBody")
+        sk_h1 = body3.newObject("Sketcher::SketchObject", "SketchH1")
+        sk_h1.addGeometry(Part.LineSegment(App.Vector(0, 0, 0), App.Vector(30, 0, 0)))
+        sk_h1.addGeometry(Part.LineSegment(App.Vector(30, 0, 0), App.Vector(30, 20, 0)))
+        sk_h1.addGeometry(Part.LineSegment(App.Vector(30, 20, 0), App.Vector(0, 20, 0)))
+        sk_h1.addGeometry(Part.LineSegment(App.Vector(0, 20, 0), App.Vector(0, 0, 0)))
+        for i in range(4):
+            sk_h1.addConstraint(Sketcher.Constraint("Coincident", i, 2, (i + 1) % 4, 1))
+        pad_h = body3.newObject("PartDesign::Pad", "PadH")
+        pad_h.Profile = sk_h1
+        pad_h.Length = 10.0
+        self.doc.recompute()
+
+        sk_h2 = body3.newObject("Sketcher::SketchObject", "SketchH2")
+        sk_h2.Placement = App.Placement(App.Vector(0, 0, 10), App.Rotation())
+        sk_h2.addGeometry(Part.Circle(App.Vector(15, 10, 0), App.Vector(0, 0, 1), 3.0))
+        hole = body3.newObject("PartDesign::Hole", "Hole")
+        hole.Profile = sk_h2
+        hole.Diameter = 6.0
+        hole.Depth = 10.0
+        self.doc.recompute()
+
+        code3 = decompile(body3, doc=self.doc)
+        exec_locals3 = {}
+        exec(code3, exec_globals, exec_locals3)
+        res_body3 = exec_locals3["hole_body"]
+        self.assertAlmostEqual(res_body3.shape.Volume, body3.Shape.Volume, places=1)
+
+        # Also test ScriptCAD-generated Body_Geometry + subsequent PartDesign Pad decompiles cleanly without from_brep
+        sc.set_partdesign_mode(True)
+        base = sc.Polygon([(0, 0), (40, 0), (20, 35)]).extrude(10.0)
+        base.show("BodyGeomTest")
+        self.doc.recompute()
+        bg_body = self.doc.getObject("BodyGeomTest")
+        sk_bg = bg_body.newObject("Sketcher::SketchObject", "SketchBG")
+        sk_bg.Placement = App.Placement(App.Vector(0, 0, 10), App.Rotation())
+        sk_bg.addGeometry(Part.LineSegment(App.Vector(12, 6, 0), App.Vector(28, 6, 0)))
+        sk_bg.addGeometry(Part.LineSegment(App.Vector(28, 6, 0), App.Vector(20, 22, 0)))
+        sk_bg.addGeometry(Part.LineSegment(App.Vector(20, 22, 0), App.Vector(12, 6, 0)))
+        for i in range(3):
+            sk_bg.addConstraint(Sketcher.Constraint("Coincident", i, 2, (i + 1) % 3, 1))
+        pad_bg = bg_body.newObject("PartDesign::Pad", "PadBG")
+        pad_bg.Profile = sk_bg
+        pad_bg.Length = 8.0
+        self.doc.recompute()
+
+        code4 = decompile(bg_body, doc=self.doc)
+        self.assertNotIn("from_brep", code4)
+        exec_locals4 = {}
+        exec(code4, exec_globals, exec_locals4)
+        res_body4 = exec_locals4["body_geom_test"]
+        self.assertAlmostEqual(res_body4.shape.Volume, bg_body.Shape.Volume, places=1)
+
+    def test_assembly_app_part_and_link_all_geometry_present(self):
+        """Verify App::Part placements and App::Link instances are all included in generated scripts."""
+        import scriptcad as sc
+
+        part1 = self.doc.addObject("App::Part", "SubAsm1")
+        part1.Placement = App.Placement(App.Vector(50, 0, 0), App.Rotation())
+        b1 = part1.newObject("Part::Box", "BoxA")
+        b1.Label = "Plate"
+        b1.Length = 10
+        b1.Width = 10
+        b1.Height = 5
+
+        part2 = self.doc.addObject("App::Part", "SubAsm2")
+        part2.Placement = App.Placement(App.Vector(0, 40, 0), App.Rotation())
+        b2 = part2.newObject("Part::Box", "BoxB")
+        b2.Label = "Plate"
+        b2.Length = 12
+        b2.Width = 12
+        b2.Height = 5
+
+        link1 = self.doc.addObject("App::Link", "LinkPlate")
+        link1.LinkedObject = b1
+        link1.LinkPlacement = App.Placement(App.Vector(100, 100, 0), App.Rotation())
+        self.doc.recompute()
+
+        code = decompile(None, doc=self.doc, whole_model=True)
+        self.assertIn("at(50.0, 0.0, 0.0)", code)
+        self.assertIn("at(0.0, 40.0, 0.0)", code)
+        self.assertIn("at(100.0, 100.0, 0.0)", code)
+
+        exec_globals = {name: getattr(sc, name) for name in dir(sc) if not name.startswith("_")}
+        exec_locals = {}
+        exec(code, exec_globals, exec_locals)
+        self.assertEqual(len(exec_locals["plate"].shape.Solids), 1)
+        self.assertEqual(len(exec_locals["link_plate"].shape.Solids), 1)
+        self.assertAlmostEqual(exec_locals["plate"].shape.BoundBox.XMin, 50.0, places=1)
+        self.assertAlmostEqual(exec_locals["link_plate"].shape.BoundBox.XMin, 100.0, places=1)
+
+    def test_pad_directly_on_face_reference_produces_clean_circle(self):
+        """Verify Pad referencing a Face directly (no Sketch) decompiles only that Face, not all body wires."""
+        import Part
+        import scriptcad as sc
+
+        body = self.doc.addObject("PartDesign::Body", "Body")
+        sk = body.newObject("Sketcher::SketchObject", "Sketch")
+        sk.addGeometry(Part.Circle(App.Vector(0, 0, 0), App.Vector(0, 0, 1), 34.1145))
+        pad = body.newObject("PartDesign::Pad", "Pad")
+        pad.Profile = sk
+        pad.Length = 6.0
+        self.doc.recompute()
+
+        top_edge = [f"Edge{i+1}" for i, e in enumerate(pad.Shape.Edges) if abs(e.BoundBox.ZMin - 6.0) < 1e-3][0]
+        fillet = body.newObject("PartDesign::Fillet", "Fillet")
+        fillet.Base = (pad, [top_edge])
+        fillet.Radius = 4.0
+        self.doc.recompute()
+
+        top_face = [
+            f"Face{i+1}" for i, f in enumerate(fillet.Shape.Faces)
+            if abs(f.BoundBox.ZMin - 6.0) < 1e-3 and abs(f.BoundBox.ZMax - 6.0) < 1e-3
+        ][0]
+        pad2 = body.newObject("PartDesign::Pad", "Pad001")
+        pad2.Profile = (fillet, [top_face])
+        pad2.Length = 10.0
+        self.doc.recompute()
+
+        code = decompile(body, doc=self.doc)
+        self.assertNotIn("Polygon(", code)
+        self.assertIn("Circle(radius=30.1145)", code)
+
+        exec_globals = {name: getattr(sc, name) for name in dir(sc) if not name.startswith("_")}
+        temp1 = App.newDocument("TempFacePad1")
+        try:
+            App.setActiveDocument(temp1.Name)
+            exec_locals = {}
+            exec(code, exec_globals, exec_locals)
+            self.assertAlmostEqual(exec_locals["body"].shape.Volume, body.Shape.Volume, places=1)
+        finally:
+            App.closeDocument(temp1.Name)
+            App.setActiveDocument(self.doc.Name)
+
+        # Also test PartDesign::Hole directly on a circular Face emits 1 hole (not every edge of the body)
+        hole = body.newObject("PartDesign::Hole", "FaceHole")
+        top_pad_face = [
+            f"Face{i+1}" for i, f in enumerate(pad2.Shape.Faces)
+            if abs(f.BoundBox.ZMin - 16.0) < 1e-3 and abs(f.BoundBox.ZMax - 16.0) < 1e-3
+        ][0]
+        hole.Profile = (pad2, [top_pad_face])
+        hole.Diameter = 12.0
+        hole.Depth = 16.0
+        self.doc.recompute()
+
+        code_hole = decompile(body, doc=self.doc)
+        self.assertEqual(code_hole.count("body -= Cylinder("), 1)
+        temp2 = App.newDocument("TempFacePad2")
+        try:
+            App.setActiveDocument(temp2.Name)
+            exec_locals_h = {}
+            exec(code_hole, exec_globals, exec_locals_h)
+            self.assertAlmostEqual(exec_locals_h["body"].shape.Volume, body.Shape.Volume, places=1)
+        finally:
+            App.closeDocument(temp2.Name)
+            App.setActiveDocument(self.doc.Name)
+
+    def test_sequential_chamfers_keep_all_edges(self):
+        """Verify sequential PartDesign::Chamfer features keep all chamfered edges."""
+        import Part
+        import Sketcher
+        import scriptcad as sc
+
+        body = self.doc.addObject("PartDesign::Body", "Body")
+        sk = body.newObject("Sketcher::SketchObject", "Sketch")
+        sk.addGeometry(Part.LineSegment(App.Vector(0, 30.0482, 0), App.Vector(-26.0225, -15.0241, 0)))
+        sk.addGeometry(Part.LineSegment(App.Vector(-26.0225, -15.0241, 0), App.Vector(26.0225, -15.0241, 0)))
+        sk.addGeometry(Part.LineSegment(App.Vector(26.0225, -15.0241, 0), App.Vector(0, 30.0482, 0)))
+        for i in range(3):
+            sk.addConstraint(Sketcher.Constraint("Coincident", i, 2, (i + 1) % 3, 1))
+        pad = body.newObject("PartDesign::Pad", "Pad")
+        pad.Profile = sk
+        pad.Length = 10.0
+        self.doc.recompute()
+
+        ch1 = body.newObject("PartDesign::Chamfer", "Chamfer")
+        ch1.Base = (pad, ["Edge4"])
+        ch1.Size = 1.0
+        self.doc.recompute()
+
+        e2 = [f"Edge{i+1}" for i, e in enumerate(ch1.Shape.Edges) if abs(e.BoundBox.ZMin - 10.0) < 1e-3 and e.Length > 20][0]
+        ch2 = body.newObject("PartDesign::Chamfer", "Chamfer001")
+        ch2.Base = (ch1, [e2])
+        ch2.Size = 1.0
+        self.doc.recompute()
+
+        e3 = [f"Edge{i+1}" for i, e in enumerate(ch2.Shape.Edges) if abs(e.BoundBox.ZMin - 10.0) < 1e-3 and e.Length > 20][0]
+        ch3 = body.newObject("PartDesign::Chamfer", "Chamfer002")
+        ch3.Base = (ch2, [e3])
+        ch3.Size = 1.0
+        self.doc.recompute()
+
+        code = decompile(body, doc=self.doc)
+        self.assertEqual(code.count("body.chamfer("), 3)
+
+        exec_globals = {name: getattr(sc, name) for name in dir(sc) if not name.startswith("_")}
+        temp = App.newDocument("TempSeqChamfer")
+        try:
+            App.setActiveDocument(temp.Name)
+            exec_locals = {}
+            exec(code, exec_globals, exec_locals)
+            self.assertAlmostEqual(exec_locals["body"].shape.Volume, body.Shape.Volume, places=1)
+        finally:
+            App.closeDocument(temp.Name)
+            App.setActiveDocument(self.doc.Name)
+
 
 if __name__ == "__main__":
     unittest.main()

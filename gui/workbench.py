@@ -39,19 +39,65 @@ ICON_DECOMPILE = get_icon("ScriptCAD_Decompile.svg")
 ICON_EXPORT = get_icon("ScriptCAD_Export.svg")
 ICON_CLEAR = get_icon("ScriptCAD_Clear.svg")
 
-# Global dock widget reference
+# Global dock widget reference and previous workbench tracking
 _scriptcad_dock = None
+_previous_workbench = None
+_wb_tracker_connected = False
+_NON_MODELING_WORKBENCHES = frozenset({
+    "ScriptCADWorkbench",
+    "BlendCADWorkbench",
+    "StartWorkbench",
+    "NoneWorkbench",
+    "",
+})
+
+
+def _on_workbench_activated_signal(wb_name: str):
+    """Track the user's most recent modeling workbench so ScriptCAD can open as a side panel."""
+    global _previous_workbench
+    if wb_name and wb_name not in _NON_MODELING_WORKBENCHES:
+        _previous_workbench = wb_name
+
+
+def _ensure_workbench_tracker():
+    """Connect to FreeCAD MainWindow.workbenchActivated once if available."""
+    global _wb_tracker_connected
+    if _wb_tracker_connected:
+        return
+    try:
+        main_win = Gui.getMainWindow() if hasattr(Gui, "getMainWindow") else None
+        if main_win is not None and hasattr(main_win, "workbenchActivated"):
+            main_win.workbenchActivated.connect(_on_workbench_activated_signal)
+            _wb_tracker_connected = True
+            # Capture current active workbench if already in one
+            if hasattr(Gui, "activeWorkbench"):
+                active = Gui.activeWorkbench()
+                name = active.name() if active and hasattr(active, "name") else ""
+                if name not in _NON_MODELING_WORKBENCHES:
+                    _on_workbench_activated_signal(name)
+    except Exception:
+        pass
+
+
+def _restore_workbench(wb_name: str):
+    """Return to the user's previous modeling workbench while keeping ScriptCAD dock open."""
+    try:
+        if wb_name and hasattr(Gui, "activateWorkbench"):
+            Gui.activateWorkbench(wb_name)
+    except Exception:
+        pass
 
 
 def get_or_create_dock():
     """Retrieve or instantiate the ScriptCAD scripting dock widget."""
     global _scriptcad_dock
     import importlib
-    try:
-        import gui.editor_dock
-        importlib.reload(gui.editor_dock)
-    except Exception:
-        pass
+    if _scriptcad_dock is None:
+        try:
+            import gui.editor_dock
+            importlib.reload(gui.editor_dock)
+        except Exception:
+            pass
     from gui.editor_dock import ScriptCADEditorDock, CustomDockTitleBar
     from gui.qt_compat import Qt
 
@@ -358,6 +404,7 @@ ALL_COMMANDS = {
 
 def register_all_commands():
     """Register all ScriptCAD commands with FreeCAD GUI."""
+    _ensure_workbench_tracker()
     if hasattr(Gui, "addCommand"):
         for cmd_name, cmd_obj in ALL_COMMANDS.items():
             try:
@@ -439,10 +486,17 @@ class ScriptCADWorkbench(_BaseWB):
     def Activated(self):
         """Called automatically when switching to ScriptCAD workbench."""
         try:
+            _ensure_workbench_tracker()
             dock = get_or_create_dock()
             if dock is not None:
                 dock.show()
                 dock.raise_()
+                if hasattr(dock, "on_workbench_activated"):
+                    dock.on_workbench_activated()
+            if _previous_workbench and _previous_workbench not in _NON_MODELING_WORKBENCHES:
+                from gui.qt_compat import QTimer
+                target_wb = _previous_workbench
+                QTimer.singleShot(0, lambda: _restore_workbench(target_wb))
         except Exception as e:
             App.Console.PrintError(f"[ScriptCAD] Error opening dock on activation: {e}\n")
 

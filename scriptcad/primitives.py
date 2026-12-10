@@ -25,42 +25,72 @@ from .core import ShapeWrapper
 # 3D Solid Primitives
 # =============================================================================
 
-def Box(length: float = 10.0,
-        width: float = 10.0,
-        height: float = 10.0,
-        center: bool = False) -> ShapeWrapper:
+def Box(length: Union[float, List[float], Tuple[float, ...]] = 10.0,
+        width: Optional[float] = None,
+        height: Optional[float] = None,
+        center: bool = False,
+        size: Optional[Union[float, List[float], Tuple[float, ...]]] = None) -> ShapeWrapper:
     """
     Construct a rectangular 3D Box.
-    If center=True, centers the box at the origin (0, 0, 0) like Blender.
+    Supports Box(length, width, height) or Box([length, width, height], center=True).
+    If center=True, centers the box at the origin (0, 0, 0) like Blender / OpenSCAD.
     """
     if Part is None:
         return ShapeWrapper()
-    shape = Part.makeBox(length, width, height)
+
+    s = size if size is not None else length
+    if isinstance(s, (list, tuple)):
+        l = float(s[0]) if len(s) > 0 else 10.0
+        w = float(s[1]) if len(s) > 1 else l
+        h = float(s[2]) if len(s) > 2 else 1.0
+    else:
+        l = float(s)
+        w = float(width) if width is not None else l
+        h = float(height) if height is not None else l
+
+    shape = Part.makeBox(l, w, h)
     wrapper = ShapeWrapper(shape)
     if center:
-        wrapper = wrapper.translate(-length / 2.0, -width / 2.0, -height / 2.0)
+        wrapper = wrapper.translate(-l / 2.0, -w / 2.0, -h / 2.0)
     return wrapper
 
 
-def Cube(size: float = 10.0, center: bool = False) -> ShapeWrapper:
-    """Shortcut for Box(size, size, size, center=center)."""
-    return Box(size, size, size, center=center)
+def Cube(size: Union[float, List[float], Tuple[float, ...]] = 10.0, center: bool = False) -> ShapeWrapper:
+    """Shortcut for Box(size, center=center). Supports Cube(10) or Cube([10, 20, 30])."""
+    return Box(size, center=center)
 
 
-def Cylinder(radius: float = 5.0,
-             height: float = 10.0,
+def Cylinder(radius: Optional[float] = None,
+             height: Optional[float] = None,
              r: Optional[float] = None,
              h: Optional[float] = None,
+             d: Optional[float] = None,
+             r1: Optional[float] = None,
+             r2: Optional[float] = None,
+             d1: Optional[float] = None,
+             d2: Optional[float] = None,
              center: bool = False) -> ShapeWrapper:
     """
-    Construct a Cylinder.
-    Supports radius or r, height or h.
+    Construct a Cylinder or conical frustum.
+    Supports radius or r, height or h, diameter d, or tapered r1/r2 / d1/d2.
     If center=True, centers along the Z axis.
     """
     if Part is None:
         return ShapeWrapper()
-    rad = r if r is not None else radius
-    hgt = h if h is not None else height
+
+    hgt = h if h is not None else (height if height is not None else 10.0)
+
+    # Tapered cylinder / Cone delegation
+    if r1 is not None or r2 is not None or d1 is not None or d2 is not None:
+        rad1 = (d1 / 2.0) if d1 is not None else (r1 if r1 is not None else (r if r is not None else (radius if radius is not None else 5.0)))
+        rad2 = (d2 / 2.0) if d2 is not None else (r2 if r2 is not None else (r if r is not None else (radius if radius is not None else 5.0)))
+        return Cone(radius1=rad1, radius2=rad2, height=hgt, center=center)
+
+    if d is not None and r is None and radius is None:
+        rad = d / 2.0
+    else:
+        rad = r if r is not None else (radius if radius is not None else 5.0)
+
     shape = Part.makeCylinder(rad, hgt)
     wrapper = ShapeWrapper(shape)
     if center:
@@ -99,26 +129,39 @@ def Tube(outer_r: float = 10.0, inner_r: float = 8.0, height: float = 20.0, cent
     return Pipe(outer_r=outer_r, inner_r=inner_r, height=height, center=center)
 
 
-def Sphere(radius: float = 5.0, r: Optional[float] = None) -> ShapeWrapper:
-    """Construct a solid Sphere centered at (0, 0, 0)."""
+def Sphere(radius: Optional[float] = None,
+           r: Optional[float] = None,
+           d: Optional[float] = None) -> ShapeWrapper:
+    """Construct a solid Sphere centered at (0, 0, 0). Supports radius, r, or diameter d."""
     if Part is None:
         return ShapeWrapper()
-    rad = r if r is not None else radius
+    if d is not None and r is None and radius is None:
+        rad = d / 2.0
+    else:
+        rad = r if r is not None else (radius if radius is not None else 5.0)
     shape = Part.makeSphere(rad)
     return ShapeWrapper(shape)
 
 
-def Cone(radius1: float = 5.0,
-         radius2: float = 0.0,
-         height: float = 10.0,
+def Cone(radius1: Optional[float] = None,
+         radius2: Optional[float] = None,
+         height: Optional[float] = None,
+         r1: Optional[float] = None,
+         r2: Optional[float] = None,
+         h: Optional[float] = None,
+         d1: Optional[float] = None,
+         d2: Optional[float] = None,
          center: bool = False) -> ShapeWrapper:
     """Construct a Cone or truncated cone."""
     if Part is None:
         return ShapeWrapper()
-    shape = Part.makeCone(radius1, radius2, height)
+    hgt = h if h is not None else (height if height is not None else 10.0)
+    rad1 = (d1 / 2.0) if d1 is not None else (r1 if r1 is not None else (radius1 if radius1 is not None else 5.0))
+    rad2 = (d2 / 2.0) if d2 is not None else (r2 if r2 is not None else (radius2 if radius2 is not None else 0.0))
+    shape = Part.makeCone(rad1, rad2, hgt)
     wrapper = ShapeWrapper(shape)
     if center:
-        wrapper = wrapper.translate(0, 0, -height / 2.0)
+        wrapper = wrapper.translate(0, 0, -hgt / 2.0)
     return wrapper
 
 
@@ -501,3 +544,31 @@ def Revolve(profile: ShapeWrapper,
     dir_vec = App.Vector(*axis)
     revolved = profile.shape.revolve(base_pt, dir_vec, angle)
     return ShapeWrapper(revolved)
+
+
+# Lowercase ergonomic aliases (compatible with OpenSCAD & Pythonic conventions)
+box = Box
+cube = Cube
+cylinder = Cylinder
+sphere = Sphere
+cone = Cone
+torus = Torus
+wedge = Wedge
+pipe = Pipe
+tube = Tube
+plane = Plane
+rectangle = Rectangle
+circle = Circle
+arc = Arc
+ellipse = Ellipse
+polygon = Polygon
+spline = Spline
+slot = Slot
+text = Text
+loft = Loft
+extrude = Extrude
+revolve = Revolve
+sweep = Sweep
+helix = Helix
+spring = Spring
+helix_solid = HelixSolid
