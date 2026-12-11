@@ -10,31 +10,33 @@ from typing import Any
 
 try:
     from PySide6 import QtCore, QtGui, QtWidgets
-    from PySide6.QtCore import Qt, QPoint, QRect, QSize, Signal, Slot, QTimer, QRegularExpression
+    from PySide6.QtCore import Qt, QPoint, QRect, QRectF, QSize, Signal, Slot, QTimer, QRegularExpression
     from PySide6.QtGui import (
-        QColor, QFont, QFontMetrics, QPainter, QSyntaxHighlighter,
+        QColor, QFont, QFontMetrics, QPainter, QPen, QSyntaxHighlighter,
         QTextCharFormat, QTextCursor, QTextFormat, QKeySequence, QShortcut, QIcon, QAction, QPalette,
         QTextDocument, QGuiApplication
     )
     from PySide6.QtWidgets import (
-        QWidget, QDockWidget, QPlainTextEdit, QTextEdit, QPushButton,
+        QApplication, QWidget, QDockWidget, QPlainTextEdit, QTextEdit, QPushButton,
         QVBoxLayout, QHBoxLayout, QLabel, QComboBox, QCheckBox, QSplitter,
-        QToolBar, QToolButton, QStatusBar, QMessageBox, QFileDialog, QSizePolicy, QLineEdit, QMenu, QStyle
+        QToolBar, QToolButton, QStatusBar, QMessageBox, QFileDialog, QSizePolicy,
+        QLineEdit, QMenu, QStyle, QProgressBar
     )
     PYSIDE_VERSION = 6
 except ImportError:
     try:
         from PySide2 import QtCore, QtGui, QtWidgets
-        from PySide2.QtCore import Qt, QPoint, QRect, QSize, Signal, Slot, QTimer, QRegularExpression
+        from PySide2.QtCore import Qt, QPoint, QRect, QRectF, QSize, Signal, Slot, QTimer, QRegularExpression
         from PySide2.QtGui import (
-            QColor, QFont, QFontMetrics, QPainter, QSyntaxHighlighter,
+            QColor, QFont, QFontMetrics, QPainter, QPen, QSyntaxHighlighter,
             QTextCharFormat, QTextCursor, QTextFormat, QKeySequence, QShortcut, QIcon, QPalette,
             QTextDocument, QGuiApplication
         )
         from PySide2.QtWidgets import (
-            QWidget, QDockWidget, QPlainTextEdit, QTextEdit, QPushButton,
+            QApplication, QWidget, QDockWidget, QPlainTextEdit, QTextEdit, QPushButton,
             QVBoxLayout, QHBoxLayout, QLabel, QComboBox, QCheckBox, QSplitter,
-            QToolBar, QToolButton, QStatusBar, QMessageBox, QFileDialog, QSizePolicy, QLineEdit, QMenu, QAction, QStyle
+            QToolBar, QToolButton, QStatusBar, QMessageBox, QFileDialog, QSizePolicy,
+            QLineEdit, QMenu, QAction, QStyle, QProgressBar
         )
         PYSIDE_VERSION = 2
     except ImportError:
@@ -53,6 +55,7 @@ except ImportError:
         Qt: Any = _DummyQt()
         QPoint: Any = _DummyQt
         QRect: Any = _DummyQt
+        QRectF: Any = _DummyQt
         QSize: Any = _DummyQt
         Signal: Any = _DummyQt
         Slot: Any = _DummyQt
@@ -63,6 +66,7 @@ except ImportError:
         QFont: Any = _DummyQt
         QFontMetrics: Any = _DummyQt
         QPainter: Any = _DummyQt
+        QPen: Any = _DummyQt
         QSyntaxHighlighter: Any = object
         QTextCharFormat: Any = _DummyQt
         QTextCursor: Any = _DummyQt
@@ -73,6 +77,7 @@ except ImportError:
         QAction: Any = _DummyQt
         QPalette: Any = _DummyQt
 
+        QApplication: Any = _DummyQt
         QWidget: Any = object
         QDockWidget: Any = object
         QPlainTextEdit: Any = object
@@ -93,5 +98,6 @@ except ImportError:
         QLineEdit: Any = _DummyQt
         QMenu: Any = _DummyQt
         QStyle: Any = _DummyQt
+        QProgressBar: Any = _DummyQt
 
         PYSIDE_VERSION = 0

@@ -9,7 +9,8 @@ and direct multi-format export/import for FreeCAD.
 
 import math
 import os
-from typing import Union, Tuple, List, Optional, Any, Callable
+import sys
+from typing import Union, Tuple, List, Optional, Any, Callable, Dict
 
 try:
     import FreeCAD as App
@@ -22,6 +23,350 @@ except ImportError:
 
 # Global flag to control automatic PartDesign Body generation
 _DEFAULT_AS_BODY = True
+
+PARTSCRIBE_SCRIPT_FILENAME = "<partscribe_script>"
+
+# Maps (doc_name, obj_name) -> {"provenance": List[Tuple[Any, int]], "show_lineno": Optional[int]}
+_PROVENANCE_REGISTRY: Dict[Tuple[str, str], Dict[str, Any]] = {}
+
+
+def clear_provenance_registry(doc_name: Optional[str] = None) -> None:
+    """Clear recorded geometry-to-script provenance entries."""
+    if doc_name is None:
+        _PROVENANCE_REGISTRY.clear()
+        return
+    stale = [k for k in _PROVENANCE_REGISTRY if k[0] == doc_name]
+    for k in stale:
+        _PROVENANCE_REGISTRY.pop(k, None)
+
+
+def _capture_script_lineno() -> Optional[int]:
+    """Return the innermost 1-based line number from <partscribe_script> on the call stack."""
+    try:
+        frame = sys._getframe(1)
+    except Exception:
+        return None
+    while frame is not None:
+        if frame.f_code.co_filename == PARTSCRIBE_SCRIPT_FILENAME:
+            return frame.f_lineno
+        frame = frame.f_back
+    return None
+
+
+def _normalize_lines(lines_or_int: Any) -> Tuple[int, ...]:
+    """Normalize a line number or collection of line numbers into a deduplicated tuple."""
+    if isinstance(lines_or_int, int):
+        return (lines_or_int,) if lines_or_int > 0 else ()
+    out: List[int] = []
+    for ln in (lines_or_int or ()):
+        if isinstance(ln, int) and ln > 0 and ln not in out:
+            out.append(ln)
+    return tuple(out)
+
+
+def remap_provenance_lines(doc_name: Optional[str], line_map: Dict[int, int]) -> None:
+    """Remap recorded provenance line numbers (e.g., after statement reordering or transpilation)."""
+    if not line_map:
+        return
+    seen_entries: set[int] = set()
+    for (d_name, _obj_name), entry in _PROVENANCE_REGISTRY.items():
+        if doc_name is not None and d_name != doc_name:
+            continue
+        eid = id(entry)
+        if eid in seen_entries:
+            continue
+        seen_entries.add(eid)
+        show_ln = entry.get("show_lineno")
+        if isinstance(show_ln, int) and show_ln in line_map:
+            entry["show_lineno"] = line_map[show_ln]
+        new_prov: List[Tuple[Any, Tuple[int, ...]]] = []
+        for prov_shape, lines_val in entry.get("provenance") or []:
+            norm = _normalize_lines(lines_val)
+            mapped = _normalize_lines([line_map.get(ln, ln) for ln in norm])
+            new_prov.append((prov_shape, mapped))
+        entry["provenance"] = new_prov
+
+
+def _transform_provenance(
+    provenance: List[Tuple[Any, Any]],
+    op: Callable[[Any], None],
+    extra_lineno: Optional[int] = None,
+) -> List[Tuple[Any, Tuple[int, ...]]]:
+    """Return a copy of provenance entries with a spatial transform applied to each shape."""
+    transformed: List[Tuple[Any, Tuple[int, ...]]] = []
+    for prov_shape, lines_val in provenance:
+        if prov_shape is None:
+            continue
+        lines_tuple = _normalize_lines(lines_val)
+        if extra_lineno is not None and extra_lineno > 0 and extra_lineno not in lines_tuple:
+            lines_tuple = lines_tuple + (extra_lineno,)
+        try:
+            copied = prov_shape.copy()
+            op(copied)
+            transformed.append((copied, lines_tuple))
+        except Exception:
+            transformed.append((prov_shape, lines_tuple))
+    return transformed
+
+
+def _sample_subshape_points(subshape: Any) -> List[Any]:
+    """Sample representative 3D points on a Part.Vertex, Part.Edge, or Part.Face."""
+    pts: List[Any] = []
+    stype = getattr(subshape, "ShapeType", "")
+    if stype == "Vertex":
+        return [subshape.Point]
+    if stype == "Edge":
+        try:
+            u0, u1 = subshape.ParameterRange
+            pts.append(subshape.valueAt((u0 + u1) / 2.0))
+        except Exception:
+            pass
+        for v in getattr(subshape, "Vertexes", [])[:2]:
+            pts.append(v.Point)
+        return pts
+    if stype == "Face":
+        try:
+            u0, u1, v0, v1 = subshape.ParameterRange
+            um, vm = (u0 + u1) / 2.0, (v0 + v1) / 2.0
+            if not hasattr(subshape, "isPartOfDomain") or subshape.isPartOfDomain(um, vm):
+                pts.append(subshape.valueAt(um, vm))
+        except Exception:
+            pass
+        for e in getattr(subshape, "Edges", [])[:4]:
+            try:
+                u0, u1 = e.ParameterRange
+                pts.append(e.valueAt((u0 + u1) / 2.0))
+            except Exception:
+                pass
+        return pts
+    if hasattr(subshape, "CenterOfMass"):
+        return [subshape.CenterOfMass]
+    return pts
+
+
+def resolve_selection_to_lines(
+    doc_name: str,
+    obj_name: str,
+    sub_name: str = "",
+    pos: Optional[Tuple[float, float, float]] = None,
+    doc: Any = None,
+) -> List[int]:
+    """
+    Resolve a FreeCAD 3D selection (document, object, sub-element, optional 3D point)
+    to all 1-based line numbers in the active PartScribe script that created/transformed it.
+    """
+    entry = _PROVENANCE_REGISTRY.get((doc_name, obj_name))
+    target_doc = doc
+    if target_doc is None and App is not None:
+        try:
+            target_doc = App.getDocument(doc_name)
+        except Exception:
+            target_doc = getattr(App, "ActiveDocument", None)
+
+    if not entry and target_doc is not None:
+        obj = target_doc.getObject(obj_name)
+        if obj is not None:
+            body = getattr(obj, "_Body", None)
+            if body is None:
+                for parent in getattr(obj, "InList", []):
+                    if getattr(parent, "TypeId", "") == "PartDesign::Body":
+                        body = parent
+                        break
+            if body is not None:
+                entry = _PROVENANCE_REGISTRY.get((doc_name, getattr(body, "Name", "")))
+
+    if not entry:
+        return []
+
+    show_lineno: Optional[int] = entry.get("show_lineno")
+    provenance: List[Tuple[Any, Any]] = entry.get("provenance") or []
+
+    if not sub_name:
+        if show_lineno is not None:
+            return [show_lineno]
+        if provenance:
+            return list(_normalize_lines(provenance[0][1]))
+        return []
+
+    if Part is None or App is None or not provenance:
+        return [show_lineno] if show_lineno is not None else []
+
+    obj = target_doc.getObject(obj_name) if target_doc is not None else None
+    subshape = None
+    elem_name = sub_name.split(".")[-1]
+    if obj is not None and hasattr(obj, "Shape") and obj.Shape is not None:
+        try:
+            subshape = obj.Shape.getElement(elem_name)
+        except Exception:
+            subshape = None
+
+    if subshape is None and pos is not None:
+        try:
+            subshape = Part.Vertex(App.Vector(float(pos[0]), float(pos[1]), float(pos[2])))
+        except Exception:
+            subshape = None
+
+    if subshape is not None and obj is not None and hasattr(obj, "getGlobalPlacement"):
+        try:
+            gpl = obj.getGlobalPlacement()
+            local_pl = getattr(obj, "Placement", None)
+            parent_pl = gpl * local_pl.inverse() if local_pl is not None else gpl
+            if not parent_pl.isIdentity():
+                subshape = subshape.transformed(parent_pl.toMatrix())
+        except Exception:
+            pass
+
+    if subshape is None:
+        return [show_lineno] if show_lineno is not None else []
+
+    pts = _sample_subshape_points(subshape)
+    if not pts:
+        return [show_lineno] if show_lineno is not None else []
+
+    vtxs = [Part.Vertex(p) for p in pts]
+    try:
+        sub_bb = subshape.BoundBox
+    except Exception:
+        sub_bb = None
+
+    tol = 0.05
+    best_d = float("inf")
+    best_lines: List[int] = []
+
+    for leaf_shape, lines_val in provenance:
+        if leaf_shape is None:
+            continue
+        try:
+            if leaf_shape.isNull():
+                continue
+        except Exception:
+            pass
+
+        if sub_bb is not None:
+            try:
+                lbb = leaf_shape.BoundBox
+                if (
+                    sub_bb.XMax < lbb.XMin - tol or sub_bb.XMin > lbb.XMax + tol
+                    or sub_bb.YMax < lbb.YMin - tol or sub_bb.YMin > lbb.YMax + tol
+                    or sub_bb.ZMax < lbb.ZMin - tol or sub_bb.ZMin > lbb.ZMax + tol
+                ):
+                    continue
+            except Exception:
+                pass
+
+        targets = getattr(leaf_shape, "Faces", None) or getattr(leaf_shape, "Edges", None) or [leaf_shape]
+        if not targets:
+            continue
+
+        try:
+            max_d = max(min(v.distToShape(t)[0] for t in targets) for v in vtxs)
+        except Exception:
+            continue
+
+        norm_lines = list(_normalize_lines(lines_val))
+        if max_d <= 1e-2 and norm_lines:
+            return norm_lines
+        if max_d < best_d and norm_lines:
+            best_d = max_d
+            best_lines = norm_lines
+
+    if best_lines and best_d < 0.5:
+        return best_lines
+    return [show_lineno] if show_lineno is not None else []
+
+
+def resolve_selection_to_line(
+    doc_name: str,
+    obj_name: str,
+    sub_name: str = "",
+    pos: Optional[Tuple[float, float, float]] = None,
+    doc: Any = None,
+) -> Optional[int]:
+    """
+    Resolve a FreeCAD 3D selection to the primary 1-based line number in the active PartScribe script.
+    """
+    lines = resolve_selection_to_lines(doc_name, obj_name, sub_name=sub_name, pos=pos, doc=doc)
+    return lines[0] if lines else None
+
+
+def _byte_to_char_col(lines: List[str], lineno: int, byte_col: int) -> int:
+    """Convert a 1-based line's UTF-8 byte column offset from Python ast to a character column."""
+    if lineno < 1 or lineno > len(lines):
+        return max(0, byte_col)
+    raw = lines[lineno - 1].encode("utf-8")
+    return len(raw[:max(0, byte_col)].decode("utf-8", errors="replace"))
+
+
+def _is_simple_param_expr(node: Any) -> bool:
+    """Return True if an AST expression represents a scalar/tuple/arithmetic parameter (not a CAD call)."""
+    import ast
+    if isinstance(node, (ast.Constant, ast.Name)):
+        return True
+    if isinstance(node, ast.UnaryOp):
+        return _is_simple_param_expr(node.operand)
+    if isinstance(node, ast.BinOp):
+        return _is_simple_param_expr(node.left) and _is_simple_param_expr(node.right)
+    if isinstance(node, (ast.Tuple, ast.List)):
+        return all(_is_simple_param_expr(e) for e in node.elts)
+    return False
+
+
+def extract_parameter_spans(code: str, target_lines: List[int]) -> List[Tuple[int, int, int, int]]:
+    """
+    Return deduplicated (start_line, start_col, end_line, end_col) spans (1-based lines,
+    0-based character columns) for all call arguments on target_lines, plus any
+    referenced simple parameter assignment values.
+    """
+    if not code or not target_lines:
+        return []
+
+    import ast
+    try:
+        tree = ast.parse(code)
+    except SyntaxError:
+        return []
+
+    lines = code.splitlines()
+    target_set = {ln for ln in target_lines if isinstance(ln, int) and ln > 0}
+    if not target_set:
+        return []
+
+    param_defs: Dict[str, Any] = {}
+    for stmt in getattr(tree, "body", []):
+        if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name):
+            if _is_simple_param_expr(stmt.value):
+                param_defs[stmt.targets[0].id] = stmt.value
+
+    spans: set[Tuple[int, int, int, int]] = set()
+
+    def _add_node_span(n: Any) -> None:
+        sl = getattr(n, "lineno", None)
+        sc = getattr(n, "col_offset", None)
+        el = getattr(n, "end_lineno", None)
+        ec = getattr(n, "end_col_offset", None)
+        if sl is None or sc is None or el is None or ec is None:
+            return
+        spans.add((
+            sl,
+            _byte_to_char_col(lines, sl, sc),
+            el,
+            _byte_to_char_col(lines, el, ec),
+        ))
+
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        arg_nodes = list(node.args) + [kw.value for kw in node.keywords]
+        for arg in arg_nodes:
+            arg_line = getattr(arg, "lineno", None)
+            if arg_line not in target_set:
+                continue
+            _add_node_span(arg)
+            for sub in ast.walk(arg):
+                if isinstance(sub, ast.Name) and sub.id in param_defs:
+                    _add_node_span(param_defs[sub.id])
+
+    return sorted(spans)
 
 
 def set_partdesign_mode(enabled: bool = True):
@@ -117,7 +462,7 @@ class ShapeWrapper:
     - Blender-style quick display: `shape.show("MyObject")`
     """
 
-    def __init__(self, shape: Any = None):
+    def __init__(self, shape: Any = None, _provenance: Optional[List[Tuple[Any, int]]] = None):
         if isinstance(shape, ShapeWrapper):
             self._shape = shape.shape.copy() if shape.shape is not None else None
         elif shape is not None:
@@ -130,6 +475,23 @@ class ShapeWrapper:
         self._name = None
         self._color = None
         self._transparency = 0
+        if _provenance is not None:
+            self._provenance: List[Tuple[Any, Tuple[int, ...]]] = [
+                (s, _normalize_lines(lns)) for s, lns in _provenance
+            ]
+        elif isinstance(shape, ShapeWrapper):
+            self._provenance = list(getattr(shape, "_provenance", []))
+        elif self._shape is not None:
+            lineno = _capture_script_lineno()
+            self._provenance = [(self._shape, (lineno,))] if lineno is not None else []
+        else:
+            self._provenance = []
+
+    def _combine_provenance(self, other: Any) -> List[Tuple[Any, Tuple[int, ...]]]:
+        prov = list(self._provenance)
+        if isinstance(other, ShapeWrapper):
+            prov.extend(other._provenance)
+        return prov
 
     @property
     def shape(self):
@@ -185,7 +547,7 @@ class ShapeWrapper:
             cut_shape = cut_shape.removeSplitter()
         except Exception:
             pass
-        return ShapeWrapper(cut_shape)
+        return ShapeWrapper(cut_shape, _provenance=self._combine_provenance(other))
 
     def __add__(self, other: Union["ShapeWrapper", Any]) -> "ShapeWrapper":
         """Boolean Union / Fuse: `body + tool`"""
@@ -199,7 +561,7 @@ class ShapeWrapper:
             fused = fused.removeSplitter()
         except Exception:
             pass
-        return ShapeWrapper(fused)
+        return ShapeWrapper(fused, _provenance=self._combine_provenance(other))
 
     def __and__(self, other: Union["ShapeWrapper", Any]) -> "ShapeWrapper":
         """Boolean Intersection / Common: `body & tool`"""
@@ -208,7 +570,7 @@ class ShapeWrapper:
         other_shape = other.shape if isinstance(other, ShapeWrapper) else other
         if other_shape is None:
             return self
-        return ShapeWrapper(self._shape.common(other_shape))
+        return ShapeWrapper(self._shape.common(other_shape), _provenance=self._combine_provenance(other))
 
     def __isub__(self, other: Union["ShapeWrapper", Any]) -> "ShapeWrapper":
         """In-place Boolean Cut: `body -= tool`"""
@@ -242,7 +604,10 @@ class ShapeWrapper:
         vec = App.Vector(tx, ty, tz)
         copied = self._shape.copy()
         copied.translate(vec)
-        return ShapeWrapper(copied)
+        prov = _transform_provenance(
+            self._provenance, lambda s: s.translate(vec), extra_lineno=_capture_script_lineno()
+        )
+        return ShapeWrapper(copied, _provenance=prov)
 
     def at(self, x: Union[float, List[float], Tuple[float, ...], Any] = 0.0,
            y: float = 0.0,
@@ -283,7 +648,12 @@ class ShapeWrapper:
         rot_axis = App.Vector(*axis)
         copied = self._shape.copy()
         copied.rotate(base_pt, rot_axis, rot_ang)
-        return ShapeWrapper(copied)
+        prov = _transform_provenance(
+            self._provenance,
+            lambda s: s.rotate(base_pt, rot_axis, rot_ang),
+            extra_lineno=_capture_script_lineno(),
+        )
+        return ShapeWrapper(copied, _provenance=prov)
 
     def rotate_x(self, angle_deg: float) -> "ShapeWrapper":
         """Rotate around X axis by angle in degrees."""
@@ -304,7 +674,10 @@ class ShapeWrapper:
         copied = self._shape.copy()
         base_pt = App.Vector(*center)
         copied.scale(factor, base_pt)
-        return ShapeWrapper(copied)
+        prov = _transform_provenance(
+            self._provenance, lambda s: s.scale(factor, base_pt), extra_lineno=_capture_script_lineno()
+        )
+        return ShapeWrapper(copied, _provenance=prov)
 
     def mirror(self, plane: str = "XY") -> "ShapeWrapper":
         """Mirror shape across 'XY', 'XZ', or 'YZ' plane."""
@@ -317,8 +690,13 @@ class ShapeWrapper:
             "YZ": (1, 0, 0)
         }
         nx, ny, nz = norm_map.get(plane.upper(), (0, 0, 1))
-        copied.mirror(App.Vector(0, 0, 0), App.Vector(nx, ny, nz))
-        return ShapeWrapper(copied)
+        origin = App.Vector(0, 0, 0)
+        normal = App.Vector(nx, ny, nz)
+        copied.mirror(origin, normal)
+        prov = _transform_provenance(
+            self._provenance, lambda s: s.mirror(origin, normal), extra_lineno=_capture_script_lineno()
+        )
+        return ShapeWrapper(copied, _provenance=prov)
 
     def extrude(self, distance: float = 10.0,
                 direction: Optional[Tuple[float, float, float]] = None) -> "ShapeWrapper":
@@ -349,7 +727,12 @@ class ShapeWrapper:
             else:
                 dir_vec = App.Vector(0, 0, 1) * distance
 
-        return ShapeWrapper(shape.extrude(dir_vec))
+        extruded = shape.extrude(dir_vec)
+        prov = list(self._provenance)
+        lineno = _capture_script_lineno()
+        if lineno is not None:
+            prov.append((extruded, lineno))
+        return ShapeWrapper(extruded, _provenance=prov)
 
     def revolve(self, axis: Tuple[float, float, float] = (0, 0, 1),
                 angle: float = 360.0,
@@ -359,7 +742,12 @@ class ShapeWrapper:
             return self
         base_pt = App.Vector(*center)
         dir_vec = App.Vector(*axis)
-        return ShapeWrapper(self._shape.revolve(base_pt, dir_vec, angle))
+        revolved = self._shape.revolve(base_pt, dir_vec, angle)
+        prov = list(self._provenance)
+        lineno = _capture_script_lineno()
+        if lineno is not None:
+            prov.append((revolved, lineno))
+        return ShapeWrapper(revolved, _provenance=prov)
 
     # --- CAD Engineering Operations ---
 
@@ -407,7 +795,11 @@ class ShapeWrapper:
             # Negative thickness hollows inwards
             offset_val = -abs(thickness)
             shelled = self._shape.makeThickness(faces_to_open, offset_val, tolerance)
-            return ShapeWrapper(shelled)
+            prov = list(self._provenance)
+            lineno = _capture_script_lineno()
+            if lineno is not None:
+                prov.append((shelled, lineno))
+            return ShapeWrapper(shelled, _provenance=prov)
         except Exception as e:
             print(f"[PartScribe Warning] Shell operation failed: {e}")
             return self
@@ -431,7 +823,11 @@ class ShapeWrapper:
 
         try:
             res = self._shape.makeFillet(radius, target_edges)
-            return ShapeWrapper(res)
+            prov = list(self._provenance)
+            lineno = _capture_script_lineno()
+            if lineno is not None:
+                prov.append((res, lineno))
+            return ShapeWrapper(res, _provenance=prov)
         except Exception as e:
             print(f"[PartScribe Warning] Fillet failed: {e}")
             return self
@@ -448,7 +844,11 @@ class ShapeWrapper:
 
         try:
             res = self._shape.makeChamfer(distance, target_edges)
-            return ShapeWrapper(res)
+            prov = list(self._provenance)
+            lineno = _capture_script_lineno()
+            if lineno is not None:
+                prov.append((res, lineno))
+            return ShapeWrapper(res, _provenance=prov)
         except Exception as e:
             print(f"[PartScribe Warning] Chamfer failed: {e}")
             return self
@@ -680,6 +1080,7 @@ class ShapeWrapper:
                 body = doc.addObject("PartDesign::Body", name)
 
             # Attach or update geometry
+            saved_pl = App.Placement(self._shape.Placement) if hasattr(self._shape, "Placement") else None
             if body.BaseFeature and hasattr(body.BaseFeature, "Shape"):
                 body.BaseFeature.Shape = self._shape
             else:
@@ -688,6 +1089,10 @@ class ShapeWrapper:
                 feat.Shape = self._shape
                 feat.Visibility = False
                 body.BaseFeature = feat
+            try:
+                body.Placement = saved_pl if saved_pl is not None else App.Placement()
+            except Exception:
+                pass
 
             # Appearance
             try:
@@ -704,6 +1109,7 @@ class ShapeWrapper:
 
             doc.recompute()
             _activate_body_in_gui(body)
+            self._register_provenance(doc, body, getattr(body, "BaseFeature", None))
             return body
 
         # 2. Raw Part::Feature Mode (when as_body=False explicitly)
@@ -713,7 +1119,13 @@ class ShapeWrapper:
         else:
             obj = doc.addObject("Part::Feature", name)
 
+        saved_pl = App.Placement(self._shape.Placement) if hasattr(self._shape, "Placement") else None
         obj.Shape = self._shape
+        try:
+            if saved_pl is not None and not saved_pl.isIdentity():
+                obj.Placement = saved_pl
+        except Exception:
+            pass
 
         try:
             import FreeCADGui as Gui
@@ -729,7 +1141,24 @@ class ShapeWrapper:
             pass
 
         doc.recompute()
+        self._register_provenance(doc, obj)
         return obj
+
+    def _register_provenance(self, doc: Any, obj: Any, extra_obj: Any = None) -> None:
+        """Store shape-to-script provenance for the displayed FreeCAD object."""
+        doc_name = getattr(doc, "Name", None)
+        obj_name = getattr(obj, "Name", None)
+        if not doc_name or not obj_name:
+            return
+        entry = {
+            "provenance": list(self._provenance),
+            "show_lineno": _capture_script_lineno(),
+        }
+        _PROVENANCE_REGISTRY[(doc_name, obj_name)] = entry
+        if extra_obj is not None:
+            extra_name = getattr(extra_obj, "Name", None)
+            if extra_name:
+                _PROVENANCE_REGISTRY[(doc_name, extra_name)] = entry
 
     def to_body(self, name: str = "PartScribe_Body", doc=None):
         """Directly instantiate this solid as an active PartDesign::Body container."""
@@ -826,12 +1255,10 @@ def from_brep(encoded_brep: str) -> ShapeWrapper:
         return ShapeWrapper()
 
 
-def order_script_statements(code: str) -> str:
+def order_script_statements_with_line_map(code: str) -> Tuple[str, Dict[int, int]]:
     """
     Topologically order top-level Python statements by variable dependencies
-    when a script defines or mutates parts out of order (e.g., `body -= hole`
-    or `part = body - hole` written before `body = Box(...)`).
-    Returns `code` verbatim if already ordered, on syntax errors, or on cycles.
+    and return (reordered_code, new_to_old_line_map).
     """
     import ast
     import heapq
@@ -839,12 +1266,12 @@ def order_script_statements(code: str) -> str:
     try:
         tree = ast.parse(code)
     except SyntaxError:
-        return code
+        return code, {}
 
     stmts = tree.body
     n = len(stmts)
     if n <= 1:
-        return code
+        return code, {}
 
     def _stmt_info(stmt):
         reads = set()
@@ -909,7 +1336,7 @@ def order_script_statements(code: str) -> str:
             break
         seen_defs.update(info["writes"])
     if not out_of_order:
-        return code
+        return code, {}
 
     # Map each variable to its initial definition statement
     init_def: dict[str, int] = {}
@@ -966,13 +1393,14 @@ def order_script_statements(code: str) -> str:
             if indeg[v] == 0:
                 heapq.heappush(heap, v)
 
-    if len(order) != n:
-        return code
+    if len(order) != n or order == list(range(n)):
+        return code, {}
 
     lines = code.splitlines()
     blocks: list[str] = []
     prev_end = 0
     stmt_blocks: list[str] = []
+    stmt_start_lines: list[int] = []
     for stmt in stmts:
         start = stmt.lineno - 1
         end = getattr(stmt, "end_lineno", stmt.lineno)
@@ -981,11 +1409,327 @@ def order_script_statements(code: str) -> str:
         while c_start > prev_end and lines[c_start - 1].strip().startswith("#"):
             c_start -= 1
         stmt_blocks.append("\n".join(lines[c_start:end]))
+        stmt_start_lines.append(c_start + 1)
         prev_end = end
 
+    line_map: Dict[int, int] = {}
+    new_line = 1
     for idx in order:
-        blocks.append(stmt_blocks[idx])
-    return "\n".join(blocks) + ("\n" if code.endswith("\n") else "")
+        blk = stmt_blocks[idx]
+        old_start = stmt_start_lines[idx]
+        blk_line_count = len(blk.splitlines()) if blk else 1
+        for offset in range(blk_line_count):
+            line_map[new_line + offset] = old_start + offset
+        new_line += blk_line_count
+        blocks.append(blk)
+
+    return "\n".join(blocks) + ("\n" if code.endswith("\n") else ""), line_map
+
+
+def order_script_statements(code: str) -> str:
+    """
+    Topologically order top-level Python statements by variable dependencies
+    when a script defines or mutates parts out of order (e.g., `body -= hole`
+    or `part = body - hole` written before `body = Box(...)`).
+    Returns `code` verbatim if already ordered, on syntax errors, or on cycles.
+    """
+    reordered, _ = order_script_statements_with_line_map(code)
+    return reordered
+
+
+_CANONICAL_PRIMITIVE_NAMES: Dict[str, str] = {
+    "box": "Box",
+    "cube": "Cube",
+    "cylinder": "Cylinder",
+    "sphere": "Sphere",
+    "cone": "Cone",
+    "torus": "Torus",
+    "wedge": "Wedge",
+    "pipe": "Pipe",
+    "tube": "Tube",
+    "plane": "Plane",
+    "rectangle": "Rectangle",
+    "circle": "Circle",
+    "arc": "Arc",
+    "ellipse": "Ellipse",
+    "polygon": "Polygon",
+    "spline": "Spline",
+    "slot": "Slot",
+    "text": "Text",
+    "loft": "Loft",
+    "extrude": "Extrude",
+    "revolve": "Revolve",
+    "sweep": "Sweep",
+    "helix": "Helix",
+    "spring": "Spring",
+    "helix_solid": "HelixSolid",
+}
+
+_CANONICAL_METHOD_NAMES: Dict[str, str] = {
+    "translate": "at",
+    "hollow": "shell",
+}
+
+
+def normalize_script(code: str) -> str:
+    """
+    Convert a PartScribe Python or OpenSCAD script into a clean, step-by-step
+    list of instructions in canonical PartScribe Python while preserving semantics.
+    """
+    if not code or not code.strip():
+        return code
+
+    import ast
+
+    # 1. Transpile OpenSCAD if detected
+    try:
+        from .openscad import is_openscad_code, transpile_openscad
+        if is_openscad_code(code):
+            code = transpile_openscad(code)
+    except Exception:
+        pass
+
+    # 2. Order out-of-order statements first (preserving comments)
+    code = order_script_statements(code)
+
+    try:
+        tree = ast.parse(code)
+    except SyntaxError:
+        return code
+
+    def _is_false_const(node: ast.AST) -> bool:
+        return isinstance(node, ast.Constant) and node.value is False
+
+    class _ScriptNormalizer(ast.NodeTransformer):
+        def visit_Call(self, node: ast.Call) -> Any:
+            self.generic_visit(node)
+            has_star = any(isinstance(a, ast.Starred) for a in node.args) or any(
+                kw.arg is None for kw in node.keywords
+            )
+
+            # Functional CSG -> operator CSG
+            if isinstance(node.func, ast.Name) and not has_star and not node.keywords and len(node.args) >= 2:
+                op_map = {
+                    "union": ast.Add(),
+                    "difference": ast.Sub(),
+                    "intersection": ast.BitAnd(),
+                }
+                if node.func.id in op_map:
+                    expr = node.args[0]
+                    for arg in node.args[1:]:
+                        expr = ast.BinOp(left=expr, op=type(op_map[node.func.id])(), right=arg)
+                    return ast.fix_missing_locations(expr)
+
+            # Lowercase primitive aliases -> PascalCase
+            if isinstance(node.func, ast.Name) and node.func.id in _CANONICAL_PRIMITIVE_NAMES:
+                node.func = ast.Name(id=_CANONICAL_PRIMITIVE_NAMES[node.func.id], ctx=ast.Load())
+
+            # Method aliases (.translate -> .at, .hollow -> .shell)
+            if isinstance(node.func, ast.Attribute) and node.func.attr in _CANONICAL_METHOD_NAMES:
+                node.func.attr = _CANONICAL_METHOD_NAMES[node.func.attr]
+
+            # Simplify verbose keyword arguments into clean positional instructions
+            if not has_star and isinstance(node.func, ast.Name):
+                fname = node.func.id
+                kw_map = {kw.arg: kw.value for kw in node.keywords if kw.arg}
+                # Drop redundant center=False
+                if "center" in kw_map and _is_false_const(kw_map["center"]):
+                    node.keywords = [kw for kw in node.keywords if kw.arg != "center"]
+                    kw_map.pop("center", None)
+
+                if fname == "Box" and not node.args and {"length", "width", "height"}.issubset(kw_map):
+                    node.args = [kw_map["length"], kw_map["width"], kw_map["height"]]
+                    node.keywords = [kw for kw in node.keywords if kw.arg not in ("length", "width", "height")]
+                elif fname == "Cube" and not node.args and "size" in kw_map:
+                    node.args = [kw_map["size"]]
+                    node.keywords = [kw for kw in node.keywords if kw.arg != "size"]
+                elif fname == "Cylinder" and not node.args:
+                    r_node = kw_map.get("r") or kw_map.get("radius")
+                    h_node = kw_map.get("h") or kw_map.get("height")
+                    if r_node is not None and h_node is not None:
+                        node.args = [r_node, h_node]
+                        node.keywords = [
+                            kw for kw in node.keywords if kw.arg not in ("r", "radius", "h", "height")
+                        ]
+                elif fname == "Sphere" and not node.args:
+                    r_node = kw_map.get("r") or kw_map.get("radius")
+                    if r_node is not None:
+                        node.args = [r_node]
+                        node.keywords = [kw for kw in node.keywords if kw.arg not in ("r", "radius")]
+                elif fname == "Cone" and not node.args:
+                    r1_node = kw_map.get("r1") or kw_map.get("radius1")
+                    r2_node = kw_map.get("r2") or kw_map.get("radius2")
+                    h_node = kw_map.get("h") or kw_map.get("height")
+                    if r1_node is not None and r2_node is not None and h_node is not None:
+                        node.args = [r1_node, r2_node, h_node]
+                        node.keywords = [
+                            kw for kw in node.keywords
+                            if kw.arg not in ("r1", "radius1", "r2", "radius2", "h", "height")
+                        ]
+                elif fname == "Torus" and not node.args and {"radius1", "radius2"}.issubset(kw_map):
+                    node.args = [kw_map["radius1"], kw_map["radius2"]]
+                    node.keywords = [kw for kw in node.keywords if kw.arg not in ("radius1", "radius2")]
+            elif not has_star and isinstance(node.func, ast.Attribute) and node.func.attr == "shell":
+                kw_map = {kw.arg: kw.value for kw in node.keywords if kw.arg}
+                if not node.args and "thickness" in kw_map:
+                    node.args = [kw_map["thickness"]]
+                    node.keywords = [kw for kw in node.keywords if kw.arg != "thickness"]
+
+            return node
+
+    # Collect all existing names to avoid collisions when creating step variables
+    used_names: set[str] = {
+        n.id for n in ast.walk(tree) if isinstance(n, ast.Name)
+    }
+    step_counter = [0]
+
+    def _next_step_var(prefix: str = "part") -> str:
+        while True:
+            step_counter[0] += 1
+            cand = f"{prefix}_{step_counter[0]}"
+            if cand not in used_names:
+                used_names.add(cand)
+                return cand
+
+    _TRANSFORM_METHODS = frozenset({"at", "translate", "rotate", "rotate_x", "rotate_y", "rotate_z", "scale", "mirror"})
+    _PRIM_NAMES = set(_CANONICAL_PRIMITIVE_NAMES.values())
+
+    def _is_primitive_or_placed_primitive(node: ast.AST) -> bool:
+        cur = node
+        while isinstance(cur, ast.Call) and isinstance(cur.func, ast.Attribute) and cur.func.attr in _TRANSFORM_METHODS:
+            cur = cur.func.value
+        return isinstance(cur, ast.Call) and isinstance(cur.func, ast.Name) and cur.func.id in _PRIM_NAMES
+
+    def _flatten_to_steps(expr: ast.AST, target_var: Optional[str], emitted: List[str]) -> str:
+        """Flatten nested CSG / modifier chains into sequential instruction lines."""
+        # Simple name
+        if isinstance(expr, ast.Name):
+            if target_var and target_var != expr.id:
+                emitted.append(f"{target_var} = {expr.id}")
+                return target_var
+            return expr.id
+
+        # Primitive or primitive with placement (e.g., Cylinder(4, 20).at(15, 15, 0))
+        if _is_primitive_or_placed_primitive(expr):
+            v = target_var or _next_step_var("part")
+            emitted.append(f"{v} = {ast.unparse(expr)}")
+            return v
+
+        # Binary CSG operation: a + b, a - b, a & b
+        if isinstance(expr, ast.BinOp) and isinstance(expr.op, (ast.Add, ast.Sub, ast.BitAnd)):
+            op_str = {ast.Add: "+", ast.Sub: "-", ast.BitAnd: "&"}[type(expr.op)]
+            left_var = (
+                expr.left.id
+                if isinstance(expr.left, ast.Name)
+                else _flatten_to_steps(expr.left, None, emitted)
+            )
+            right_var = (
+                expr.right.id
+                if isinstance(expr.right, ast.Name)
+                else _flatten_to_steps(expr.right, None, emitted)
+            )
+            v = target_var or _next_step_var("result")
+            emitted.append(f"{v} = {left_var} {op_str} {right_var}")
+            return v
+
+        # Chained method call on a non-primitive or multi-step modifier (e.g. .shell(), .fillet(), .show())
+        if isinstance(expr, ast.Call) and isinstance(expr.func, ast.Attribute):
+            receiver = expr.func.value
+            method = expr.func.attr
+            # Only split if receiver is itself a Call or BinOp (avoid splitting simple `var.show(...)` into two lines)
+            if isinstance(receiver, (ast.Call, ast.BinOp)):
+                base_var = _flatten_to_steps(receiver, target_var if method != "show" else None, emitted)
+                args_parts = [ast.unparse(a) for a in expr.args] + [
+                    f"{kw.arg}={ast.unparse(kw.value)}" if kw.arg else f"**{ast.unparse(kw.value)}"
+                    for kw in expr.keywords
+                ]
+                call_str = f"{base_var}.{method}({', '.join(args_parts)})"
+                if method == "show":
+                    emitted.append(call_str)
+                    return base_var
+                v = target_var or base_var
+                emitted.append(f"{v} = {call_str}")
+                return v
+
+        # Fallback: assign expression to target_var or a fresh step variable
+        v = target_var or _next_step_var("result")
+        emitted.append(f"{v} = {ast.unparse(expr)}")
+        return v
+
+    lines = code.splitlines()
+    out_blocks: List[str] = []
+    prev_end = 0
+    has_partscribe_import = False
+
+    for stmt in tree.body:
+        start = stmt.lineno - 1
+        end = getattr(stmt, "end_lineno", stmt.lineno)
+        c_start = start
+        while c_start > prev_end and lines[c_start - 1].strip().startswith("#"):
+            c_start -= 1
+        leading_comments = "\n".join(lines[c_start:start])
+        orig_stmt_src = "\n".join(lines[start:end])
+
+        if isinstance(stmt, ast.ImportFrom) and stmt.module in ("partscribe", "scriptcad", "blendcad"):
+            if any(a.name == "*" for a in stmt.names):
+                has_partscribe_import = True
+                new_stmt_src = "from partscribe import *"
+            else:
+                stmt.module = "partscribe"
+                new_stmt_src = ast.unparse(stmt)
+        else:
+            orig_unparsed = ast.unparse(stmt)
+            norm_stmt = _ScriptNormalizer().visit(stmt)
+            ast.fix_missing_locations(norm_stmt)
+
+            # Flatten top-level CAD assignments & chained .show() expressions into step-by-step instructions
+            step_lines: List[str] = []
+            if (
+                isinstance(norm_stmt, ast.Assign)
+                and len(norm_stmt.targets) == 1
+                and isinstance(norm_stmt.targets[0], ast.Name)
+                and isinstance(norm_stmt.value, (ast.BinOp, ast.Call))
+            ):
+                _flatten_to_steps(norm_stmt.value, norm_stmt.targets[0].id, step_lines)
+                new_stmt_src = "\n".join(step_lines)
+            elif (
+                isinstance(norm_stmt, ast.Expr)
+                and isinstance(norm_stmt.value, ast.Call)
+                and isinstance(norm_stmt.value.func, ast.Attribute)
+                and norm_stmt.value.func.attr == "show"
+                and isinstance(norm_stmt.value.func.value, (ast.Call, ast.BinOp))
+            ):
+                _flatten_to_steps(norm_stmt.value, None, step_lines)
+                new_stmt_src = "\n".join(step_lines)
+            else:
+                norm_unparsed = ast.unparse(norm_stmt)
+                new_stmt_src = norm_unparsed if norm_unparsed != orig_unparsed else orig_stmt_src
+
+        block = f"{leading_comments}\n{new_stmt_src}" if leading_comments else new_stmt_src
+        out_blocks.append(block)
+        prev_end = end
+
+    if prev_end < len(lines):
+        trailing = "\n".join(lines[prev_end:]).strip()
+        if trailing:
+            out_blocks.append(trailing)
+
+    if not has_partscribe_import:
+        insert_idx = 0
+        if tree.body and isinstance(tree.body[0], ast.Expr) and isinstance(tree.body[0].value, ast.Constant) and isinstance(tree.body[0].value.value, str):
+            insert_idx = 1
+        out_blocks.insert(insert_idx, "from partscribe import *")
+
+    normalized = "\n".join(out_blocks)
+    if code.endswith("\n") and not normalized.endswith("\n"):
+        normalized += "\n"
+
+    try:
+        ast.parse(normalized)
+    except SyntaxError:
+        return code
+
+    return order_script_statements(normalized)
 
 
 def show(shape_or_obj: Any,

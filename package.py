@@ -36,6 +36,7 @@ INCLUDE_ITEMS = [
     "Resources",
     "gui",
     "partscribe",
+    "scriptcad",
     "blendcad",
 ]
 

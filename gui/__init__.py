@@ -3,6 +3,12 @@
 
 from .qt_compat import PYSIDE_VERSION
 from .highlighter import PythonHighlighter
-from .editor_dock import PartScribeEditorDock, BlendCADEditorDock
+from .editor_dock import PartScribeEditorDock, BlendCADEditorDock, ScriptCADEditorDock
 
-__all__ = ["PYSIDE_VERSION", "PythonHighlighter", "PartScribeEditorDock", "BlendCADEditorDock"]
+__all__ = [
+    "PYSIDE_VERSION",
+    "PythonHighlighter",
+    "PartScribeEditorDock",
+    "BlendCADEditorDock",
+    "ScriptCADEditorDock",
+]

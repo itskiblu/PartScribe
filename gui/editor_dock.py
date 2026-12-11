@@ -21,9 +21,9 @@ from typing import Any, Optional
 from contextlib import redirect_stdout, redirect_stderr
 
 from .qt_compat import (
-    QWidget, QDockWidget, QPlainTextEdit, QTextEdit, QPushButton,
+    QtCore, QApplication, QWidget, QDockWidget, QPlainTextEdit, QTextEdit, QPushButton,
     QVBoxLayout, QHBoxLayout, QLabel, QComboBox, QCheckBox, QSplitter,
-    QToolBar, QToolButton, QColor, QFont, QPainter, QRect, QSize, QTextFormat,
+    QToolBar, QToolButton, QColor, QFont, QPainter, QPen, QRect, QRectF, QSize, QTextFormat,
     Qt, QTimer, QKeySequence, QShortcut, QFileDialog, QMessageBox,
     QLineEdit, QMenu, QAction, QIcon, QSizePolicy, QPalette, QStyle
 )
@@ -74,6 +74,7 @@ ICON_TO_BODY = get_workbench_icon("PartScribe_ToBody.svg", "PartDesign_Body.svg"
 ICON_DECOMPILE = get_workbench_icon("PartScribe_Decompile.svg", "document-revert.svg", "applications-python.svg")
 ICON_AUTO_SYNC = get_workbench_icon("PartScribe_AutoSync.svg", "view-refresh.svg")
 ICON_OPENSCAD = get_workbench_icon("PartScribe_OpenSCAD.svg", "OpenSCAD_Workbench.svg", "applications-engineering.svg")
+ICON_NORMALIZE = get_workbench_icon("PartScribe_Normalize.svg", "format-indent-more.svg", "accessories-text-editor.svg")
 ICON_EXPORT = get_workbench_icon("PartScribe_Export.svg", "Std_Export.svg")
 ICON_CLEAR = get_workbench_icon("PartScribe_Clear.svg")
 ICON_FIND = get_workbench_icon("PartScribe_Find.svg", "edit-find.svg", "zoom-fit-best.svg")
@@ -149,6 +150,8 @@ class CodeEditor(QPlainTextEdit):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.line_number_area = LineNumberArea(self)
+        self._geometry_highlight_lines: list[int] = []
+        self._parameter_highlight_spans: list[tuple[int, int, int, int]] = []
 
         # Connect signals
         self.blockCountChanged.connect(self.update_line_number_area_width)
@@ -268,11 +271,50 @@ class CodeEditor(QPlainTextEdit):
             bottom = top + round(self.blockBoundingRect(block).height())
             block_number += 1
 
+    def set_geometry_highlight_lines(
+        self,
+        lines: list[int],
+        scroll_to_first: bool = True,
+        param_spans: Optional[list[tuple[int, int, int, int]]] = None,
+    ) -> None:
+        """Highlight 1-based script line numbers and parameter spans for selected 3D geometry."""
+        unique_lines: list[int] = []
+        seen: set[int] = set()
+        for ln in lines:
+            if isinstance(ln, int) and ln > 0 and ln not in seen:
+                seen.add(ln)
+                unique_lines.append(ln)
+        self._geometry_highlight_lines = unique_lines
+        self._parameter_highlight_spans = list(param_spans or [])
+        self.highlight_current_line()
+
+        if scroll_to_first and unique_lines:
+            self._ensure_line_visible(unique_lines[0])
+
+    def _ensure_line_visible(self, lineno: int) -> None:
+        """Scroll viewport so lineno (1-based) is centered in view without moving the text cursor."""
+        doc = self.document()
+        if doc is None:
+            return
+        block = doc.findBlockByNumber(lineno - 1)
+        if not block.isValid():
+            return
+        vp = self.viewport()
+        vbar = self.verticalScrollBar()
+        if vp is None or vbar is None:
+            return
+        rect = self.blockBoundingGeometry(block)
+        line_h = max(1.0, rect.height(), float(self.fontMetrics().lineSpacing()))
+        lines_visible = max(1, int(vp.height() / line_h))
+        target_val = (lineno - 1) - (lines_visible // 2)
+        vbar.setValue(max(vbar.minimum(), min(vbar.maximum(), target_val)))
+
     def highlight_current_line(self):
         extra_selections = []
+        is_dark = self.palette().color(QPalette.Base).lightness() < 128
+
         if not self.isReadOnly():
             selection = QTextEdit.ExtraSelection()
-            is_dark = self.palette().color(QPalette.Base).lightness() < 128
             # Subtle, comfortable translucent current-line highlight
             line_color = QColor(255, 255, 255, 12) if is_dark else QColor(0, 0, 0, 10)
 
@@ -281,8 +323,48 @@ class CodeEditor(QPlainTextEdit):
             selection.cursor = self.textCursor()
             selection.cursor.clearSelection()
             extra_selections.append(selection)
+
+        if self._geometry_highlight_lines:
+            doc = self.document()
+            geom_color = QColor(255, 193, 7, 85) if is_dark else QColor(255, 193, 7, 95)
+            for lineno in self._geometry_highlight_lines:
+                block = doc.findBlockByNumber(lineno - 1)
+                if not block.isValid():
+                    continue
+                sel = QTextEdit.ExtraSelection()
+                sel.format.setBackground(geom_color)
+                sel.format.setProperty(QTextFormat.FullWidthSelection, True)
+                sel.cursor = self.textCursor()
+                sel.cursor.setPosition(block.position())
+                sel.cursor.clearSelection()
+                extra_selections.append(sel)
+
+        if self._parameter_highlight_spans:
+            doc = self.document()
+            param_bg = QColor(56, 189, 248, 80) if is_dark else QColor(2, 132, 199, 65)
+            param_line = QColor(56, 189, 248) if is_dark else QColor(2, 132, 199)
+            for sl, sc, el, ec in self._parameter_highlight_spans:
+                start_block = doc.findBlockByNumber(sl - 1)
+                end_block = doc.findBlockByNumber(el - 1)
+                if not start_block.isValid() or not end_block.isValid():
+                    continue
+                start_pos = start_block.position() + max(0, min(sc, max(0, start_block.length() - 1)))
+                end_pos = end_block.position() + max(0, min(ec, max(0, end_block.length() - 1)))
+                if end_pos <= start_pos:
+                    continue
+                sel = QTextEdit.ExtraSelection()
+                sel.format.setBackground(param_bg)
+                sel.format.setFontUnderline(True)
+                sel.format.setUnderlineColor(param_line)
+                sel.cursor = self.textCursor()
+                sel.cursor.setPosition(start_pos)
+                sel.cursor.setPosition(end_pos, type(sel.cursor).KeepAnchor)
+                extra_selections.append(sel)
+
         self.setExtraSelections(extra_selections)
         self.line_number_area.update()
+        if self.viewport() is not None:
+            self.viewport().update()
 
     def keyPressEvent(self, event):
         # Auto-indent on Enter / Return
@@ -493,6 +575,30 @@ class _PartScribeDocumentObserver:
     def slotDeletedObject(self, obj):
         self._notify(getattr(obj, "Document", None))
 
+
+class _PartScribeSelectionObserver:
+    """FreeCAD selection observer that highlights corresponding script lines when 3D geometry is selected."""
+
+    def __init__(self, dock: "PartScribeEditorDock"):
+        self._dock_ref = weakref.ref(dock)
+
+    def _notify(self, doc_name="", obj_name="", sub_name="", pos=None, cleared: bool = False):
+        dock = self._dock_ref()
+        if dock is not None:
+            dock.on_3d_selection_changed(doc_name, obj_name, sub_name, pos, cleared=cleared)
+
+    def addSelection(self, doc_name, obj_name, sub_name, pos=None):
+        self._notify(doc_name, obj_name, sub_name, pos, cleared=False)
+
+    def removeSelection(self, doc_name, obj_name, sub_name):
+        self._notify(doc_name, obj_name, sub_name, None, cleared=False)
+
+    def setSelection(self, doc_name):
+        self._notify(doc_name, "", "", None, cleared=False)
+
+    def clearSelection(self, doc_name=""):
+        self._notify(doc_name, "", "", None, cleared=True)
+
     def slotChangedObject(self, obj, prop):
         if prop in self._IGNORED_PROPS:
             return
@@ -503,6 +609,66 @@ class _PartScribeDocumentObserver:
 
     def slotRedoDocument(self, doc):
         self._notify(doc)
+
+
+class _CircularSpinner(QWidget):
+    """Compact theme-aware circular activity indicator styled for FreeCAD."""
+
+    _NUM_SPOKES = 8
+
+    def __init__(self, parent=None, size: int = 14):
+        super().__init__(parent)
+        self._step = 0
+        self.setFixedSize(size, size)
+        self._timer = QTimer(self)
+        self._timer.setInterval(75)
+        self._timer.timeout.connect(self._advance)
+        self.hide()
+
+    def _advance(self):
+        self._step = (self._step + 1) % self._NUM_SPOKES
+        self.update()
+
+    def start(self):
+        """Show and start animating the activity indicator."""
+        self._step = 0
+        self.show()
+        if not self._timer.isActive():
+            self._timer.start()
+        self.update()
+
+    def stop(self):
+        """Stop animating and hide the activity indicator."""
+        if self._timer.isActive():
+            self._timer.stop()
+        self.hide()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+
+        pal = self.palette()
+        base_color = QColor(pal.color(QPalette.WindowText))
+        if not base_color.isValid():
+            base_color = QColor("#cccccc")
+
+        cx = self.width() / 2.0
+        cy = self.height() / 2.0
+        outer_r = min(cx, cy) - 1.5
+        inner_r = outer_r * 0.45
+
+        painter.translate(cx, cy)
+        for i in range(self._NUM_SPOKES):
+            painter.save()
+            painter.rotate(i * (360.0 / self._NUM_SPOKES))
+            # Fade trailing spokes behind the active step
+            dist = (self._step - i) % self._NUM_SPOKES
+            alpha = max(45, int(235 * (1.0 - dist / self._NUM_SPOKES)))
+            color = QColor(base_color)
+            color.setAlpha(alpha)
+            painter.setPen(QPen(color, 1.6, Qt.SolidLine, Qt.RoundCap))
+            painter.drawLine(QtCore.QPointF(0, -inner_r), QtCore.QPointF(0, -outer_r))
+            painter.restore()
 
 
 class PartScribeEditorDock(QDockWidget):
@@ -529,6 +695,7 @@ class PartScribeEditorDock(QDockWidget):
         self._active_doc_name: Optional[str] = None
         self._doc_scripts: dict[str, dict[str, Any]] = {}
         self._doc_observer: Optional[_PartScribeDocumentObserver] = None
+        self._sel_observer: Optional[_PartScribeSelectionObserver] = None
 
         # Live Sync debouncing timer (Code -> 3D Model)
         self.live_timer = QTimer(self)
@@ -546,6 +713,7 @@ class PartScribeEditorDock(QDockWidget):
         self.setup_shortcuts()
         self.load_default_script()
         self._register_doc_observer()
+        self._register_sel_observer()
 
         # Custom header matching FreeCAD's Model panel header
         self.title_bar = CustomDockTitleBar(self)
@@ -693,6 +861,13 @@ class PartScribeEditorDock(QDockWidget):
         self.btn_scad.setToolTip(translate("PartScribe", "Convert OpenSCAD script to PartScribe Python (Ctrl+Shift+O)"))
         self.btn_scad.clicked.connect(self.convert_openscad_to_python)
         self.toolbar.addWidget(self.btn_scad)
+
+        self.btn_normalize = QToolButton()
+        self.btn_normalize.setObjectName("BtnNormalize")
+        self.btn_normalize.setIcon(QIcon(ICON_NORMALIZE))
+        self.btn_normalize.setToolTip(translate("PartScribe", "Normalize script to canonical PartScribe format (Ctrl+Shift+N)"))
+        self.btn_normalize.clicked.connect(self.normalize_editor_script)
+        self.toolbar.addWidget(self.btn_normalize)
 
         self.toolbar.addSeparator()
 
@@ -849,6 +1024,10 @@ class PartScribeEditorDock(QDockWidget):
         # =====================================================================
         status_bar = QHBoxLayout()
         status_bar.setContentsMargins(4, 2, 4, 2)
+        status_bar.setSpacing(6)
+
+        self.run_spinner = _CircularSpinner(container, size=14)
+        status_bar.addWidget(self.run_spinner)
 
         self.status_label = QLabel("Ready")
         self.status_label.setStyleSheet("color: #888888; font-size: 11px;")
@@ -888,6 +1067,9 @@ class PartScribeEditorDock(QDockWidget):
         # OpenSCAD Convert shortcut
         self.sc_openscad = QShortcut(QKeySequence("Ctrl+Shift+O"), self)
         self.sc_openscad.activated.connect(self.convert_openscad_to_python)
+
+        self.sc_normalize = QShortcut(QKeySequence("Ctrl+Shift+N"), self)
+        self.sc_normalize.activated.connect(self.normalize_editor_script)
 
         # Find shortcut
         self.sc_ctrl_f = QShortcut(QKeySequence("Ctrl+F"), self)
@@ -1121,6 +1303,7 @@ class PartScribeEditorDock(QDockWidget):
     def on_text_changed(self):
         if self._updating_editor_programmatically:
             return
+        self.editor.set_geometry_highlight_lines([], scroll_to_first=False)
         if not self.is_modified:
             self.is_modified = True
             self.update_dock_title()
@@ -1150,6 +1333,106 @@ class PartScribeEditorDock(QDockWidget):
             except Exception:
                 self._doc_observer = None
 
+    def _register_sel_observer(self):
+        """Register the FreeCAD 3D selection observer if not already attached."""
+        if Gui is None or not hasattr(Gui, "Selection") or not hasattr(Gui.Selection, "addObserver"):
+            return
+        if self._sel_observer is None:
+            self._sel_observer = _PartScribeSelectionObserver(self)
+            try:
+                Gui.Selection.addObserver(self._sel_observer)
+            except Exception:
+                self._sel_observer = None
+
+    def _unregister_sel_observer(self):
+        """Detach the FreeCAD 3D selection observer if attached."""
+        if self._sel_observer is not None and Gui is not None and hasattr(Gui, "Selection") and hasattr(Gui.Selection, "removeObserver"):
+            try:
+                Gui.Selection.removeObserver(self._sel_observer)
+            except Exception:
+                pass
+        self._sel_observer = None
+
+    def on_3d_selection_changed(
+        self,
+        doc_name: str = "",
+        obj_name: str = "",
+        sub_name: str = "",
+        pos: Any = None,
+        cleared: bool = False,
+    ) -> None:
+        """Highlight script lines corresponding to the currently selected 3D geometry."""
+        if cleared:
+            self.editor.set_geometry_highlight_lines([], scroll_to_first=False)
+            return
+
+        if App is not None and getattr(App, "ActiveDocument", None) is not None and doc_name:
+            active_name = getattr(App.ActiveDocument, "Name", None)
+            if active_name and doc_name != active_name:
+                return
+
+        try:
+            import partscribe.core as _ps_core
+        except Exception:
+            return
+
+        resolver_multi = getattr(_ps_core, "resolve_selection_to_lines", None)
+        resolver_single = getattr(_ps_core, "resolve_selection_to_line", None)
+        if resolver_multi is None and resolver_single is None:
+            return
+
+        def _resolve(d_n, o_n, s_n, p_t):
+            if resolver_multi is not None:
+                return resolver_multi(d_n, o_n, s_n, pos=p_t)
+            ln = resolver_single(d_n, o_n, s_n, pos=p_t)
+            return [ln] if ln is not None else []
+
+        lines: list[int] = []
+        used_sel_ex = False
+        if Gui is not None and hasattr(Gui, "Selection") and hasattr(Gui.Selection, "getSelectionEx"):
+            try:
+                sel_ex_list = (
+                    Gui.Selection.getSelectionEx(doc_name)
+                    if doc_name
+                    else Gui.Selection.getSelectionEx()
+                )
+                if sel_ex_list:
+                    used_sel_ex = True
+                for sel_ex in sel_ex_list:
+                    sel_obj = getattr(sel_ex, "Object", None)
+                    o_name = getattr(sel_obj, "Name", "") or getattr(sel_ex, "ObjectName", "")
+                    if not o_name:
+                        continue
+                    d_name = getattr(getattr(sel_obj, "Document", None), "Name", "") or doc_name
+                    sub_names = list(getattr(sel_ex, "SubElementNames", []) or [])
+                    picked_pts = list(getattr(sel_ex, "PickedPoints", []) or [])
+                    if sub_names:
+                        for idx, s_name in enumerate(sub_names):
+                            pt = picked_pts[idx] if idx < len(picked_pts) else None
+                            if pt is not None and hasattr(pt, "x"):
+                                pt = (pt.x, pt.y, pt.z)
+                            lines.extend(_resolve(d_name, o_name, s_name, pt))
+                    else:
+                        lines.extend(_resolve(d_name, o_name, "", None))
+            except Exception:
+                used_sel_ex = False
+
+        if not used_sel_ex and obj_name:
+            pt = pos
+            if pt is not None and hasattr(pt, "x"):
+                pt = (pt.x, pt.y, pt.z)
+            lines.extend(_resolve(doc_name, obj_name, sub_name, pt))
+
+        param_spans = []
+        if lines and hasattr(_ps_core, "extract_parameter_spans"):
+            param_spans = _ps_core.extract_parameter_spans(self.editor.toPlainText(), lines)
+
+        self.editor.set_geometry_highlight_lines(
+            lines,
+            scroll_to_first=bool(lines),
+            param_spans=param_spans,
+        )
+
     def _unregister_doc_observer(self):
         """Detach the FreeCAD document observer if attached."""
         if self._doc_observer is not None and App is not None and hasattr(App, "removeDocumentObserver"):
@@ -1159,8 +1442,109 @@ class PartScribeEditorDock(QDockWidget):
                 pass
         self._doc_observer = None
 
+    def _register_sel_observer(self):
+        """Register the FreeCAD 3D selection observer if not already attached."""
+        if Gui is None or not hasattr(Gui, "Selection") or not hasattr(Gui.Selection, "addObserver"):
+            return
+        if self._sel_observer is None:
+            self._sel_observer = _PartScribeSelectionObserver(self)
+            try:
+                Gui.Selection.addObserver(self._sel_observer)
+            except Exception:
+                self._sel_observer = None
+
+    def _unregister_sel_observer(self):
+        """Detach the FreeCAD 3D selection observer if attached."""
+        if self._sel_observer is not None and Gui is not None and hasattr(Gui, "Selection") and hasattr(Gui.Selection, "removeObserver"):
+            try:
+                Gui.Selection.removeObserver(self._sel_observer)
+            except Exception:
+                pass
+        self._sel_observer = None
+
+    def on_3d_selection_changed(
+        self,
+        doc_name: str = "",
+        obj_name: str = "",
+        sub_name: str = "",
+        pos: Any = None,
+        cleared: bool = False,
+    ) -> None:
+        """Highlight script lines corresponding to the currently selected 3D geometry."""
+        if cleared:
+            self.editor.set_geometry_highlight_lines([], scroll_to_first=False)
+            return
+
+        if App is not None and getattr(App, "ActiveDocument", None) is not None and doc_name:
+            active_name = getattr(App.ActiveDocument, "Name", None)
+            if active_name and doc_name != active_name:
+                return
+
+        try:
+            import partscribe.core as _ps_core
+        except Exception:
+            return
+
+        resolver_multi = getattr(_ps_core, "resolve_selection_to_lines", None)
+        resolver_single = getattr(_ps_core, "resolve_selection_to_line", None)
+        if resolver_multi is None and resolver_single is None:
+            return
+
+        def _resolve(d_n, o_n, s_n, p_t):
+            if resolver_multi is not None:
+                return resolver_multi(d_n, o_n, s_n, pos=p_t)
+            ln = resolver_single(d_n, o_n, s_n, pos=p_t)
+            return [ln] if ln is not None else []
+
+        lines: list[int] = []
+        used_sel_ex = False
+        if Gui is not None and hasattr(Gui, "Selection") and hasattr(Gui.Selection, "getSelectionEx"):
+            try:
+                sel_ex_list = (
+                    Gui.Selection.getSelectionEx(doc_name)
+                    if doc_name
+                    else Gui.Selection.getSelectionEx()
+                )
+                if sel_ex_list:
+                    used_sel_ex = True
+                for sel_ex in sel_ex_list:
+                    sel_obj = getattr(sel_ex, "Object", None)
+                    o_name = getattr(sel_obj, "Name", "") or getattr(sel_ex, "ObjectName", "")
+                    if not o_name:
+                        continue
+                    d_name = getattr(getattr(sel_obj, "Document", None), "Name", "") or doc_name
+                    sub_names = list(getattr(sel_ex, "SubElementNames", []) or [])
+                    picked_pts = list(getattr(sel_ex, "PickedPoints", []) or [])
+                    if sub_names:
+                        for idx, s_name in enumerate(sub_names):
+                            pt = picked_pts[idx] if idx < len(picked_pts) else None
+                            if pt is not None and hasattr(pt, "x"):
+                                pt = (pt.x, pt.y, pt.z)
+                            lines.extend(_resolve(d_name, o_name, s_name, pt))
+                    else:
+                        lines.extend(_resolve(d_name, o_name, "", None))
+            except Exception:
+                used_sel_ex = False
+
+        if not used_sel_ex and obj_name:
+            pt = pos
+            if pt is not None and hasattr(pt, "x"):
+                pt = (pt.x, pt.y, pt.z)
+            lines.extend(_resolve(doc_name, obj_name, sub_name, pt))
+
+        param_spans = []
+        if lines and hasattr(_ps_core, "extract_parameter_spans"):
+            param_spans = _ps_core.extract_parameter_spans(self.editor.toPlainText(), lines)
+
+        self.editor.set_geometry_highlight_lines(
+            lines,
+            scroll_to_first=bool(lines),
+            param_spans=param_spans,
+        )
+
     def showEvent(self, event):
         super().showEvent(event)
+        self._register_sel_observer()
         if self._pending_model_sync or (
             self.btn_auto_sync.isChecked()
             and not self._has_model_synced
@@ -1172,6 +1556,7 @@ class PartScribeEditorDock(QDockWidget):
     def on_workbench_activated(self):
         """Called when switching to the PartScribe workbench."""
         self._register_doc_observer()
+        self._register_sel_observer()
         if self.btn_auto_sync.isChecked():
             self.sync_from_active_document(silent_if_empty=True)
 
@@ -1475,16 +1860,76 @@ class PartScribeEditorDock(QDockWidget):
         except Exception as e:
             QMessageBox.critical(self, "OpenSCAD Conversion Error", f"Could not convert OpenSCAD script: {e}")
 
+    def normalize_editor_script(self):
+        """Normalize the active script into PartScribe's single canonical Python format."""
+        code = self.editor.toPlainText()
+        if not code.strip():
+            self.status_label.setText("Editor is empty.")
+            return
+
+        try:
+            import partscribe.core as _ps_core
+            normalized = _ps_core.normalize_script(code)
+            if normalized == code:
+                self.status_label.setText("✓ Script is already in canonical format.")
+                return
+            # Replace via QTextCursor so Ctrl+Z undoes cleanly
+            cursor = self.editor.textCursor()
+            cursor.beginEditBlock()
+            cursor.select(type(cursor).Document)
+            cursor.insertText(normalized)
+            cursor.endEditBlock()
+            self.is_modified = True
+            self.update_dock_title()
+            self.status_label.setText("✓ Normalized script to canonical PartScribe format")
+            self.console_output.appendPlainText("[PartScribe] Normalized script to canonical PartScribe format.")
+        except Exception as e:
+            QMessageBox.critical(self, "Normalize Error", f"Could not normalize script: {e}")
+
     def execute_script(self, is_live: bool = False):
+        if self._is_executing_script:
+            return
+
         code = self.editor.toPlainText()
         if not code.strip():
             return
 
         self.model_sync_timer.stop()
         self._is_executing_script = True
+        self.btn_run.setEnabled(False)
+        self.run_spinner.start()
+        self.status_label.setText(
+            "<span style='color: #facc15;'>⚡</span> Live syncing..."
+            if is_live else
+            "<span style='color: #60a5fa;'>●</span> Running script..."
+        )
+        app = QApplication.instance()
+        if app is not None:
+            app.processEvents()
+
+        installed_trace = False
+        if app is not None and sys.gettrace() is None:
+            last_pump = [time.monotonic()]
+            exclude_input = QtCore.QEventLoop.ExcludeUserInputEvents
+
+            def _ui_keepalive_trace(frame, event, arg):
+                if event == "line":
+                    now = time.monotonic()
+                    if now - last_pump[0] >= 0.04:
+                        last_pump[0] = now
+                        app.processEvents(exclude_input)
+                return _ui_keepalive_trace
+
+            sys.settrace(_ui_keepalive_trace)
+            installed_trace = True
+
         try:
             self._execute_script_impl(code, is_live=is_live)
         finally:
+            if installed_trace:
+                sys.settrace(None)
+            self.run_spinner.stop()
+            self.btn_run.setEnabled(True)
             self._is_executing_script = False
             self._ignore_observer_until = time.monotonic() + 0.3
 
@@ -1514,7 +1959,7 @@ class PartScribeEditorDock(QDockWidget):
         show_re = re.compile(r"^(.+?)\.show\((.*)\)\s*$")
         for line in lines[start_idx:]:
             stripped = line.strip()
-            if stripped.startswith("from partscribe import") or stripped.startswith("import partscribe"):
+            if re.match(r"^(?:from|import)\s+(?:partscribe|scriptcad|blendcad)\b", stripped, re.IGNORECASE):
                 continue
             m = show_re.match(stripped)
             if m:
@@ -1599,37 +2044,63 @@ class PartScribeEditorDock(QDockWidget):
             for attr in partscribe.__all__:
                 scope[attr] = getattr(partscribe, attr)
             scope["partscribe"] = partscribe
+            scope["PartScribe"] = partscribe
+            scope["scriptcad"] = partscribe
+            scope["ScriptCAD"] = partscribe
             scope["blendcad"] = partscribe
         except Exception as e:
             stdout_buf.write(f"[PartScribe Warning] Could not pre-import partscribe: {e}\n")
 
         # Check if input is OpenSCAD code
         is_scad = False
+        line_map: dict[int, int] = {}
         try:
             import partscribe
+            import partscribe.openscad as _ps_scad
             if partscribe.is_openscad_code(code):
                 is_scad = True
                 stdout_buf.write("[PartScribe] OpenSCAD script detected — compiling into PartScribe solid...\n")
-                code = partscribe.transpile_openscad(code)
+                if hasattr(_ps_scad, "transpile_openscad_with_line_map"):
+                    code, line_map = _ps_scad.transpile_openscad_with_line_map(code)
+                else:
+                    code = partscribe.transpile_openscad(code)
         except Exception as e:
             stdout_buf.write(f"[PartScribe OpenSCAD Transpiler Warning] {e}\n")
 
         # Automatically order out-of-order top-level dependencies without changing valid order
-        try:
-            import partscribe
-            if hasattr(partscribe, "order_script_statements"):
-                code = partscribe.order_script_statements(code)
-        except Exception:
-            pass
+        if not is_scad:
+            try:
+                import partscribe.core as _ps_core
+                if hasattr(_ps_core, "order_script_statements_with_line_map"):
+                    code, line_map = _ps_core.order_script_statements_with_line_map(code)
+                elif hasattr(_ps_core, "order_script_statements"):
+                    code = _ps_core.order_script_statements(code)
+            except Exception:
+                pass
 
         initial_obj_count = len(doc.Objects) if doc else 0
+
+        self.editor.set_geometry_highlight_lines([], scroll_to_first=False)
+        if doc is not None:
+            try:
+                import partscribe.core as _ps_core
+                if hasattr(_ps_core, "clear_provenance_registry"):
+                    _ps_core.clear_provenance_registry(doc.Name)
+            except Exception:
+                pass
 
         success = True
         error_msg = ""
 
         try:
             with redirect_stdout(stdout_buf), redirect_stderr(stderr_buf):
-                exec(code, scope)
+                try:
+                    import partscribe.core as _ps_core
+                    script_filename = getattr(_ps_core, "PARTSCRIBE_SCRIPT_FILENAME", "<partscribe_script>")
+                except Exception:
+                    script_filename = "<partscribe_script>"
+                compiled = compile(code, script_filename, "exec")
+                exec(compiled, scope)
 
             # Auto-display fallback if script defined a ShapeWrapper without explicitly calling .show()
             if doc and len(doc.Objects) == initial_obj_count:
@@ -1652,6 +2123,13 @@ class PartScribeEditorDock(QDockWidget):
                     stdout_buf.write(f"[PartScribe] Auto-displayed generated solid: '{cand_name}'\n")
 
             if doc:
+                if line_map:
+                    try:
+                        import partscribe.core as _ps_core
+                        if hasattr(_ps_core, "remap_provenance_lines"):
+                            _ps_core.remap_provenance_lines(doc.Name, line_map)
+                    except Exception:
+                        pass
                 self._attach_script_source_to_doc(doc, code)
                 doc.commitTransaction()
                 doc.recompute()
@@ -1902,5 +2380,6 @@ for (i = [0 : num_blades - 1]) {
 }
 '''
 
-# Backward-compatibility alias
+# Backward-compatibility / alias exports
 BlendCADEditorDock = PartScribeEditorDock
+ScriptCADEditorDock = PartScribeEditorDock

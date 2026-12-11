@@ -20,19 +20,24 @@ try:
     from gui.workbench import (
         PartScribeWorkbench,
         register_all_commands,
-        # Backward-compatibility aliases
+        # Backward-compatibility / alias exports
         BlendCADWorkbench,
         BlendCAD_ToggleEditorCommand,
         BlendCAD_ClearDocCommand,
+        ScriptCADWorkbench,
+        ScriptCAD_ToggleEditorCommand,
+        ScriptCAD_ClearDocCommand,
     )
 
     # Register all native FreeCAD commands
     register_all_commands()
 
-    # Legacy command aliases for backward compatibility
+    # Legacy / alias command registrations
     if hasattr(Gui, "addCommand"):
         Gui.addCommand("BlendCAD_ToggleEditor", BlendCAD_ToggleEditorCommand())
         Gui.addCommand("BlendCAD_ClearDoc", BlendCAD_ClearDocCommand())
+        Gui.addCommand("ScriptCAD_ToggleEditor", ScriptCAD_ToggleEditorCommand())
+        Gui.addCommand("ScriptCAD_ClearDoc", ScriptCAD_ClearDocCommand())
 
     # Register workbench with FreeCAD GUI
     if hasattr(Gui, "addWorkbench"):

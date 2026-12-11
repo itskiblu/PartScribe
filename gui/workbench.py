@@ -45,6 +45,7 @@ _previous_workbench = None
 _wb_tracker_connected = False
 _NON_MODELING_WORKBENCHES = frozenset({
     "PartScribeWorkbench",
+    "ScriptCADWorkbench",
     "BlendCADWorkbench",
     "StartWorkbench",
     "NoneWorkbench",
@@ -517,7 +518,10 @@ class PartScribeWorkbench(_BaseWB):
         return "Gui::PythonWorkbench"
 
 
-# Backward-compatibility aliases
+# Backward-compatibility / alias exports
 BlendCADWorkbench = PartScribeWorkbench
 BlendCAD_ToggleEditorCommand = PartScribe_ToggleEditorCommand
 BlendCAD_ClearDocCommand = PartScribe_ClearDocCommand
+ScriptCADWorkbench = PartScribeWorkbench
+ScriptCAD_ToggleEditorCommand = PartScribe_ToggleEditorCommand
+ScriptCAD_ClearDocCommand = PartScribe_ClearDocCommand

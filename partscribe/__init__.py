@@ -6,6 +6,7 @@ PartScribe: Procedural Solid Modeling & Mesh Art Scripting Engine for FreeCAD.
 """
 
 import math
+import sys
 try:
     import FreeCAD as App
     Vector = App.Vector
@@ -24,7 +25,12 @@ from .core import (
     import_step,
     import_brep,
     from_brep,
-    order_script_statements
+    order_script_statements,
+    normalize_script,
+    PARTSCRIBE_SCRIPT_FILENAME,
+    clear_provenance_registry,
+    resolve_selection_to_line,
+    extract_parameter_spans
 )
 from .primitives import (
     Box, Cube, Cylinder, Sphere, Cone, Torus, Wedge, Pipe, Tube,
@@ -78,7 +84,9 @@ __all__ = [
     "set_partdesign_mode",
     "convert_to_body",
     "union", "difference", "intersection",
-    "import_step", "import_brep", "from_brep", "order_script_statements",
+    "import_step", "import_brep", "from_brep", "order_script_statements", "normalize_script",
+    "PARTSCRIBE_SCRIPT_FILENAME", "clear_provenance_registry", "resolve_selection_to_line",
+    "extract_parameter_spans",
     "Box", "Cube", "Cylinder", "Sphere", "Cone", "Torus", "Wedge", "Pipe", "Tube",
     "Plane", "Rectangle", "Circle", "Arc", "Ellipse", "Polygon", "Spline", "Slot", "Text",
     "Loft", "Extrude", "Revolve", "Sweep", "Helix", "Spring", "HelixSolid",
@@ -93,3 +101,7 @@ __all__ = [
     "Vector",
     "math"
 ]
+
+# Register package aliases so scripts using ScriptCAD, PartScribe, or BlendCAD imports all resolve cleanly
+for _alias in ("scriptcad", "ScriptCAD", "PartScribe", "blendcad"):
+    sys.modules.setdefault(_alias, sys.modules[__name__])

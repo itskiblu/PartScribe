@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="normDocGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#eeeeec"/>
+    </linearGradient>
+    <linearGradient id="normArrowGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#73d216"/>
+      <stop offset="100%" stop-color="#4e9a06"/>
+    </linearGradient>
+    <linearGradient id="normBadgeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#729fcf"/>
+      <stop offset="100%" stop-color="#3465a4"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Unaligned / mixed script lines on the left -->
+  <line x1="6" y1="16" x2="22" y2="16" stroke="#888a85" stroke-width="3" stroke-linecap="round"/>
+  <line x1="10" y1="24" x2="20" y2="24" stroke="#f57900" stroke-width="3" stroke-linecap="round"/>
+  <line x1="5" y1="32" x2="18" y2="32" stroke="#888a85" stroke-width="3" stroke-linecap="round"/>
+  <line x1="11" y1="40" x2="23" y2="40" stroke="#75507b" stroke-width="3" stroke-linecap="round"/>
+
+  <!-- Canonical aligned script document on the right -->
+  <rect x="28" y="8" width="30" height="44" rx="3" fill="url(#normDocGrad)" stroke="#2e3436" stroke-width="2.2"/>
+
+  <!-- Header bar -->
+  <rect x="33" y="14" width="20" height="4" rx="1.5" fill="url(#normBadgeGrad)"/>
+
+  <!-- Clean, aligned canonical code lines -->
+  <line x1="33" y1="24" x2="53" y2="24" stroke="#3465a4" stroke-width="2.8" stroke-linecap="round"/>
+  <line x1="33" y1="31" x2="49" y2="31" stroke="#4e9a06" stroke-width="2.8" stroke-linecap="round"/>
+  <line x1="33" y1="38" x2="53" y2="38" stroke="#f57900" stroke-width="2.8" stroke-linecap="round"/>
+  <line x1="33" y1="45" x2="45" y2="45" stroke="#555753" stroke-width="2.5" stroke-linecap="round"/>
+
+  <!-- Tango green transform arrow -->
+  <path d="M 10,51 C 14,57 22,57 27,52" fill="none" stroke="url(#normArrowGrad)" stroke-width="3.2" stroke-linecap="round"/>
+  <polygon points="24,48 32,51 26,57" fill="#4e9a06" stroke="#2e3436" stroke-width="0.8" stroke-linejoin="round"/>
+</svg>

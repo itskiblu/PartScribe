@@ -107,7 +107,7 @@ def tokenize(source: str) -> List[Token]:
 # -----------------------------------------------------------------------------
 
 class ASTNode:
-    pass
+    source_line: Optional[int] = None
 
 class VarAssign(ASTNode):
     def __init__(self, name: str, expr: str):
@@ -216,6 +216,13 @@ class OpenSCADParser:
                 return None
 
         t = self.peek()
+        stmt_line = t.line
+        node = self._parse_statement_inner(t)
+        if node is not None and getattr(node, "source_line", None) is None:
+            node.source_line = stmt_line
+        return node
+
+    def _parse_statement_inner(self, t: Token) -> Optional[ASTNode]:
 
         # Variable assignment: IDENT = expr;
         if t.type == TOK_IDENT and self.lookahead().val == "=":
@@ -519,12 +526,18 @@ class CodeGenerator:
         self.lines: List[str] = []
         self.indent_level = 0
         self.var_counter = 0
+        self.line_map: Dict[int, int] = {}
+        self._current_source_line: Optional[int] = None
 
     def gen_var(self, prefix: str = "obj") -> str:
         self.var_counter += 1
         return f"{prefix}_{self.var_counter}"
 
-    def emit(self, line: str = ""):
+    def emit(self, line: str = "", source_line: Optional[int] = None):
+        py_lineno = len(self.lines) + 1
+        src_ln = source_line if source_line is not None else self._current_source_line
+        if src_ln is not None:
+            self.line_map[py_lineno] = src_ln
         if line:
             self.lines.append("    " * self.indent_level + line)
         else:
@@ -537,6 +550,8 @@ class CodeGenerator:
             "from partscribe import *",
             ""
         ]
+        self.line_map = {}
+        self._current_source_line = None
 
         top_level_objects = []
 
@@ -588,24 +603,39 @@ class CodeGenerator:
         self.emit("")
 
     def transpile_geometry_node(self, node: ASTNode) -> str:
-        if isinstance(node, Primitive):
-            return self.transpile_primitive(node)
-        elif isinstance(node, Transform):
-            return self.transpile_transform(node)
-        elif isinstance(node, CSGBlock):
-            return self.transpile_csg(node)
-        elif isinstance(node, ModuleCall):
-            return self.transpile_module_call(node)
-        elif isinstance(node, ForLoop):
-            return self.transpile_for_loop(node)
-        elif isinstance(node, IfStatement):
-            return self.transpile_if(node)
-        elif isinstance(node, VarAssign):
-            self.emit(f"{node.name} = {node.expr}")
+        prev_ln = self._current_source_line
+        node_ln = getattr(node, "source_line", None)
+        if node_ln is not None:
+            self._current_source_line = node_ln
+        try:
+            if isinstance(node, Primitive):
+                expr = self._build_primitive_expr(node)
+                if node_ln is not None and expr:
+                    v = self.gen_var("prim")
+                    self.emit(f"{v} = {expr}", source_line=node_ln)
+                    return v
+                return expr
+            elif isinstance(node, Transform):
+                return self.transpile_transform(node)
+            elif isinstance(node, CSGBlock):
+                return self.transpile_csg(node)
+            elif isinstance(node, ModuleCall):
+                return self.transpile_module_call(node)
+            elif isinstance(node, ForLoop):
+                return self.transpile_for_loop(node)
+            elif isinstance(node, IfStatement):
+                return self.transpile_if(node)
+            elif isinstance(node, VarAssign):
+                self.emit(f"{node.name} = {node.expr}", source_line=node_ln)
+                return ""
             return ""
-        return ""
+        finally:
+            self._current_source_line = prev_ln
 
     def transpile_primitive(self, p: Primitive) -> str:
+        return self._build_primitive_expr(p)
+
+    def _build_primitive_expr(self, p: Primitive) -> str:
         name = p.name
         args = p.args
         kwargs = p.kwargs
@@ -853,8 +883,8 @@ def is_openscad_code(source: str) -> bool:
     if not clean:
         return False
 
-    # If it contains explicit Python imports for partscribe, it's Python
-    if "from partscribe import" in clean or "import partscribe" in clean:
+    # If it contains explicit Python imports for partscribe / scriptcad / blendcad, it's Python
+    if re.search(r"\b(?:from|import)\s+(?:partscribe|scriptcad|blendcad)\b", clean, re.IGNORECASE):
         return False
 
     # Fast heuristic check for typical OpenSCAD indicators
@@ -894,15 +924,27 @@ def is_openscad_code(source: str) -> bool:
     return False
 
 
-def transpile_openscad(source: str, model_name: str = "OpenSCAD_Model") -> str:
+def transpile_openscad_with_line_map(
+    source: str, model_name: str = "OpenSCAD_Model"
+) -> Tuple[str, Dict[int, int]]:
     """
-    Transpile an OpenSCAD code string into clean PartScribe Python code.
+    Transpile an OpenSCAD code string into PartScribe Python code and return
+    (python_code, py_line_to_scad_line_map).
     """
     tokens = tokenize(source)
     parser = OpenSCADParser(tokens)
     nodes = parser.parse_program()
     gen = CodeGenerator()
-    return gen.transpile(nodes, model_name=model_name)
+    py_code = gen.transpile(nodes, model_name=model_name)
+    return py_code, dict(gen.line_map)
+
+
+def transpile_openscad(source: str, model_name: str = "OpenSCAD_Model") -> str:
+    """
+    Transpile an OpenSCAD code string into clean PartScribe Python code.
+    """
+    py_code, _ = transpile_openscad_with_line_map(source, model_name=model_name)
+    return py_code
 
 
 def run_openscad(source_or_path: str, doc=None, model_name: str = "OpenSCAD_Model"):

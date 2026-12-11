@@ -1835,7 +1835,84 @@ class ModelDecompiler:
                 out.append(f'{v_name} = {v_name}{part_trans}')
             out.append(f'{v_name}.show("{show_label}")')
 
-        return "\n".join(out)
+        final_text = "\n".join(out)
+        self._register_decompiled_provenance(final_text, final_vars)
+        return final_text
+
+    def _register_decompiled_provenance(self, script_text: str, final_vars: List[Tuple[Any, str]]) -> None:
+        """Populate partscribe.core._PROVENANCE_REGISTRY for decompiled models so selection highlighting works immediately."""
+        if self.doc is None or not getattr(self.doc, "Name", None):
+            return
+        try:
+            import partscribe.core as _ps_core
+        except Exception:
+            return
+
+        doc_name = self.doc.Name
+        script_lines = script_text.splitlines()
+        var_to_lines: Dict[str, Tuple[int, ...]] = {}
+        for idx, line in enumerate(script_lines, 1):
+            stripped = line.lstrip()
+            if not stripped or stripped.startswith("#"):
+                continue
+            if " = " in stripped:
+                lhs = stripped.split(" = ", 1)[0].strip()
+                if lhs.isidentifier():
+                    prev = var_to_lines.get(lhs, ())
+                    var_to_lines[lhs] = prev + (idx,)
+
+        for t, v_name in final_vars:
+            t_name = getattr(t, "Name", None)
+            if not t_name:
+                continue
+            show_lineno = None
+            show_prefix = f"{v_name}.show("
+            for idx, line in enumerate(script_lines, 1):
+                if line.lstrip().startswith(show_prefix):
+                    show_lineno = idx
+                    break
+
+            prov: List[Tuple[Any, Tuple[int, ...]]] = []
+            # Collect shapes from body features (base -> tip) or dependency objects
+            candidates = []
+            if getattr(t, "TypeId", "") == "PartDesign::Body":
+                if getattr(t, "BaseFeature", None) is not None:
+                    candidates.append(t.BaseFeature)
+                candidates.extend(getattr(t, "Group", []) or [])
+            for obj_name, var in self.name_map.items():
+                o = self.doc.getObject(obj_name)
+                if o is not None and o not in candidates:
+                    candidates.append(o)
+            if t not in candidates:
+                candidates.append(t)
+
+            for cand in candidates:
+                cname = getattr(cand, "Name", "")
+                cvar = self.name_map.get(cname)
+                clines = var_to_lines.get(cvar, ()) if cvar else ()
+                if not clines:
+                    clines = var_to_lines.get(v_name, ())
+                cshape = getattr(cand, "Shape", None)
+                if cshape is not None and clines:
+                    try:
+                        if not cshape.isNull():
+                            prov.append((cshape, clines))
+                    except Exception:
+                        pass
+
+            if not prov and getattr(t, "Shape", None) is not None:
+                vlines = var_to_lines.get(v_name, ()) or ((show_lineno,) if show_lineno else ())
+                if vlines:
+                    prov.append((t.Shape, vlines))
+
+            entry = {
+                "provenance": prov,
+                "show_lineno": show_lineno,
+            }
+            _ps_core._PROVENANCE_REGISTRY[(doc_name, t_name)] = entry
+            base_feat = getattr(t, "BaseFeature", None)
+            if base_feat is not None and getattr(base_feat, "Name", None):
+                _ps_core._PROVENANCE_REGISTRY[(doc_name, base_feat.Name)] = entry
 
 
 def get_document_models(doc=None) -> List[Any]:
