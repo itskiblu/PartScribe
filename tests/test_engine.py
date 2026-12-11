@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-# SPDX-FileCopyrightText: 2026 ScriptCAD Team
+# SPDX-FileCopyrightText: 2026 PartScribe Team
 
 """
-Unit tests for ScriptCAD procedural modeling engine and CSG booleans.
+Unit tests for PartScribe procedural modeling engine and CSG booleans.
 """
 
 import math
@@ -14,15 +14,15 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if REPO_ROOT not in sys.path:
     sys.path.insert(0, REPO_ROOT)
 
-import scriptcad as sc
+import partscribe as sc
 import blendcad as bc
 
 
-class TestScriptCADCore(unittest.TestCase):
+class TestPartScribeCore(unittest.TestCase):
     """Test procedural CAD primitives, boolean operations, and transforms."""
 
     def test_active_document_creation(self):
-        doc = sc.active_document("UnitTest_ScriptCAD")
+        doc = sc.active_document("UnitTest_PartScribe")
         self.assertIsNotNone(doc)
         self.assertTrue(hasattr(doc, "Name"))
 
@@ -106,7 +106,7 @@ class TestScriptCADCore(unittest.TestCase):
     def test_order_script_statements_out_of_order(self):
         # Out-of-order hole subtraction and show() before base part definition
         messy = (
-            "from scriptcad import *\n"
+            "from partscribe import *\n"
             'body.show("Mount")\n'
             "body -= hole\n"
             "hole = Cylinder(r=5, h=20, center=True)\n"
@@ -120,7 +120,7 @@ class TestScriptCADCore(unittest.TestCase):
 
         # Already-ordered script is returned verbatim
         clean = (
-            "from scriptcad import *\n"
+            "from partscribe import *\n"
             "body = Box(40, 40, 10, center=True)\n"
             "hole = Cylinder(r=5, h=20, center=True)\n"
             "body -= hole\n"

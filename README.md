@@ -1,10 +1,10 @@
-# ScriptCAD: Procedural Solid Modeling & Mesh Art Scripting Workbench for FreeCAD
+# PartScribe: Procedural Solid Modeling & Mesh Art Scripting Workbench for FreeCAD
 
 [![License: LGPL v2.1](https://img.shields.io/badge/License-LGPL%20v2.1-blue.svg)](LICENSE)
 [![FreeCAD](https://img.shields.io/badge/FreeCAD-0.20%20--%201.1%2B-orange.svg)](https://www.freecad.org)
 [![Python](https://img.shields.io/badge/Python-3.8%2B-blue.svg)](https://www.python.org)
 
-**ScriptCAD** brings an intuitive, procedural scripting workflow and embedded live-code workspace directly into FreeCAD's precision solid-modeling CAD environment.
+**PartScribe** brings an intuitive, procedural scripting workflow and embedded live-code workspace directly into FreeCAD's precision solid-modeling CAD environment.
 
 ---
 
@@ -34,7 +34,7 @@
   - `Text("Label", size, thickness)` : 3D extruded and embossed text.
 - **Watertight Solid Conversion**: Generate algorithmic meshes (math heightfields, noise surfaces, wave planes) and convert them directly into watertight, 3D-printable B-Rep solids with `.solidify(thickness)`.
 - **Integrated Undo/Redo & Console Logging**: Script executions are wrapped in FreeCAD's native transaction history (`Ctrl+Z`), with logging echoed to FreeCAD's Report View and Python Console.
-- **⚡ Native OpenSCAD Support & Transpiler**: Run standard OpenSCAD scripts (`.scad`) directly inside FreeCAD with auto-detection on execution (**`Alt+P`**), or convert them 1-click into clean procedural ScriptCAD Python code (**`Ctrl+Shift+O`**). Zero external dependencies required.
+- **⚡ Native OpenSCAD Support & Transpiler**: Run standard OpenSCAD scripts (`.scad`) directly inside FreeCAD with auto-detection on execution (**`Alt+P`**), or convert them 1-click into clean procedural PartScribe Python code (**`Ctrl+Shift+O`**). Zero external dependencies required.
 - **10 Built-in Presets**: 1-click recipe templates in the GUI dropdown covering CSG, radial arrays, organic lofts, solid waves, shells, sweeps, springs, 3D text, and native OpenSCAD models.
 
 ---
@@ -56,7 +56,7 @@
 1. Open FreeCAD.
 2. Navigate to **Tools → Addon Manager**.
 3. Select the **Workbenches** tab.
-4. Search for **ScriptCAD** and click **Install**.
+4. Search for **PartScribe** and click **Install**.
 5. Restart FreeCAD when prompted.
 
 #### Option B: Add Custom Repository (Available immediately)
@@ -64,8 +64,8 @@
 2. Open **Tools → Addon Manager**.
 3. Click the **Configure... (Gear ⚙ icon)** at the bottom.
 4. Under **Custom repositories**, click **+ Add repository**.
-5. Enter `https://github.com/itskiblu/ScriptCAD` and branch `main`.
-6. Click **Save**, search for **ScriptCAD**, and click **Install**!
+5. Enter `https://github.com/itskiblu/PartScribe` and branch `main`.
+6. Click **Save**, search for **PartScribe**, and click **Install**!
 
 ---
 
@@ -93,26 +93,26 @@ Clone or extract the repository directly into your FreeCAD `Mod` directory:
 - **Windows**:
   ```powershell
   cd "$env:APPDATA\FreeCAD\v1-1\Mod"  # or "$env:APPDATA\FreeCAD\Mod"
-  git clone https://github.com/itskiblu/ScriptCAD.git
+  git clone https://github.com/itskiblu/PartScribe.git
   ```
 
 - **Linux**:
   ```bash
   cd ~/.local/share/FreeCAD/Mod
-  git clone https://github.com/itskiblu/ScriptCAD.git
+  git clone https://github.com/itskiblu/PartScribe.git
   ```
 
 - **macOS**:
   ```bash
   cd ~/Library/Application\ Support/FreeCAD/Mod
-  git clone https://github.com/itskiblu/ScriptCAD.git
+  git clone https://github.com/itskiblu/PartScribe.git
   ```
 
 ---
 
 ### Method 4: Offline ZIP Archive
-1. Download `ScriptCAD-v1.0.0.zip` from [GitHub Releases](https://github.com/itskiblu/ScriptCAD/releases).
-2. Extract the `ScriptCAD` folder into your FreeCAD `Mod` directory (or use **Addon Manager → Install from file...**).
+1. Download `PartScribe-v1.0.0.zip` from [GitHub Releases](https://github.com/itskiblu/PartScribe/releases).
+2. Extract the `PartScribe` folder into your FreeCAD `Mod` directory (or use **Addon Manager → Install from file...**).
 3. Restart FreeCAD.
 
 
@@ -121,14 +121,14 @@ Clone or extract the repository directly into your FreeCAD `Mod` directory:
 ## Quickstart Guide
 
 1. Start **FreeCAD**.
-2. In the workbench selector dropdown, choose **ScriptCAD**.
-3. The **ScriptCAD Scripting** editor will dock automatically on the right side of your 3D view.
+2. In the workbench selector dropdown, choose **PartScribe**.
+3. The **PartScribe Scripting** editor will dock automatically on the right side of your 3D view.
 4. Enter your script or pick a template from the **Templates (📜▾)** dropdown.
 5. Click the green **Run (▶)** button or press **`Alt+P`** / **`Ctrl+Enter`** to execute!
 
 ### Example Script: Parametric CSG Bracket
 ```python
-from scriptcad import *
+from partscribe import *
 
 # 1. Base solid
 body = Box(length=40, width=40, height=15, center=True)
@@ -153,7 +153,7 @@ result.fillet(1.0).color(0.2, 0.6, 0.9).show("ParametricMount")
 
 ### 1. 3D & 2D Primitives
 ```python
-from scriptcad import *
+from partscribe import *
 
 # 3D Solids
 box = Box(length=40, width=40, height=10, center=True)
@@ -172,7 +172,7 @@ arc = Arc(radius=10, start_angle=0, end_angle=180)
 ellipse = Ellipse(r1=12, r2=6, filled=True)
 rect = Rectangle(20, 15, center=True)
 path = Spline([(0, 0, 0), (10, 0, 20), (25, 15, 35)])
-label = Text("ScriptCAD", size=10, thickness=2, center=True)
+label = Text("PartScribe", size=10, thickness=2, center=True)
 ```
 
 ### 2. Transforms & Method Chaining
@@ -224,7 +224,7 @@ part.export_obj("output/part.obj")
 ```
 
 ### 7. Native OpenSCAD Scripting Support
-You can paste or open OpenSCAD scripts (`.scad`) directly in the ScriptCAD editor. ScriptCAD automatically detects OpenSCAD syntax when you run (**`Alt+P`**), or you can convert it to Python with 1 click (**`Ctrl+Shift+O`**):
+You can paste or open OpenSCAD scripts (`.scad`) directly in the PartScribe editor. PartScribe automatically detects OpenSCAD syntax when you run (**`Alt+P`**), or you can convert it to Python with 1 click (**`Ctrl+Shift+O`**):
 
 ```openscad
 // OpenSCAD Parametric Mounting Bracket
@@ -243,27 +243,27 @@ difference() {
 
 You can also transpile or run OpenSCAD programmatically in Python:
 ```python
-import scriptcad
+import partscribe
 
-# Transpile OpenSCAD to ScriptCAD Python
-py_code = scriptcad.transpile_openscad(scad_source)
+# Transpile OpenSCAD to PartScribe Python
+py_code = partscribe.transpile_openscad(scad_source)
 
 # Run OpenSCAD code directly into FreeCAD document
-part = scriptcad.run_openscad("model.scad")
+part = partscribe.run_openscad("model.scad")
 ```
 
 ---
 
 ## AI & LLM Script Generation
 
-ScriptCAD includes a dedicated machine-readable specification conforming to the [`llms.txt`](https://llmstxt.org/) standard at [`llms.txt`](llms.txt) (or [`AGENTS.md`](AGENTS.md)).
+PartScribe includes a dedicated machine-readable specification conforming to the [`llms.txt`](https://llmstxt.org/) standard at [`llms.txt`](llms.txt) (or [`AGENTS.md`](AGENTS.md)).
 
-When asking an AI assistant (such as ChatGPT, Claude, Gemini, Cursor, or Copilot) to generate 3D models for ScriptCAD, instruct it with:
+When asking an AI assistant (such as ChatGPT, Claude, Gemini, Cursor, or Copilot) to generate 3D models for PartScribe, instruct it with:
 
-> *"Write a ScriptCAD Python script for [your part description]. Look up the ScriptCAD API specification at https://raw.githubusercontent.com/itskiblu/ScriptCAD/main/llms.txt before writing the code."*
+> *"Write a PartScribe Python script for [your part description]. Look up the PartScribe API specification at https://raw.githubusercontent.com/itskiblu/PartScribe/main/llms.txt before writing the code."*
 
 ### Key Prompt Rules for LLMs:
-- **Always import**: `from scriptcad import *`
+- **Always import**: `from partscribe import *`
 - **Render to Viewport**: Every script must conclude with `.show("ObjectName")` (e.g. `part.color(0.2, 0.6, 0.9).show("MyPart")`).
 - **CSG Booleans**: Use Python operators (`a - b` for cut, `a + b` for fuse, `a & b` for common).
 - **Transforms**: Use chained methods (`.at(x, y, z)`, `.rotate_z(deg)`, `.fillet(r)`, `.shell(t)`).
@@ -274,7 +274,7 @@ When asking an AI assistant (such as ChatGPT, Claude, Gemini, Cursor, or Copilot
 
 ## License
 
-ScriptCAD is open-source software licensed under the **GNU Lesser General Public License v2.1 or later (LGPL-2.1-or-later)**.
+PartScribe is open-source software licensed under the **GNU Lesser General Public License v2.1 or later (LGPL-2.1-or-later)**.
 See the [LICENSE](LICENSE) file for complete terms and conditions.
 
 For release history and version notes, see [CHANGELOG.md](CHANGELOG.md).

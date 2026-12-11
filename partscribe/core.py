@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-# SPDX-FileCopyrightText: 2026 ScriptCAD Team
+# SPDX-FileCopyrightText: 2026 PartScribe Team
 
 """
-ScriptCAD Core Engine: Fluent ShapeWrapper with procedural ergonomics,
+PartScribe Core Engine: Fluent ShapeWrapper with procedural ergonomics,
 transform chaining, operator-overloaded CSG booleans, shelling, arrays,
 and direct multi-format export/import for FreeCAD.
 """
@@ -409,7 +409,7 @@ class ShapeWrapper:
             shelled = self._shape.makeThickness(faces_to_open, offset_val, tolerance)
             return ShapeWrapper(shelled)
         except Exception as e:
-            print(f"[ScriptCAD Warning] Shell operation failed: {e}")
+            print(f"[PartScribe Warning] Shell operation failed: {e}")
             return self
 
     def hollow(self, thickness: float = 1.5, open_faces: Optional[Union[str, List[int]]] = "top") -> "ShapeWrapper":
@@ -433,7 +433,7 @@ class ShapeWrapper:
             res = self._shape.makeFillet(radius, target_edges)
             return ShapeWrapper(res)
         except Exception as e:
-            print(f"[ScriptCAD Warning] Fillet failed: {e}")
+            print(f"[PartScribe Warning] Fillet failed: {e}")
             return self
 
     def chamfer(self, distance: float, edge_indices: Optional[List[int]] = None) -> "ShapeWrapper":
@@ -450,7 +450,7 @@ class ShapeWrapper:
             res = self._shape.makeChamfer(distance, target_edges)
             return ShapeWrapper(res)
         except Exception as e:
-            print(f"[ScriptCAD Warning] Chamfer failed: {e}")
+            print(f"[PartScribe Warning] Chamfer failed: {e}")
             return self
 
     # --- Array & Pattern Helpers ---
@@ -565,10 +565,10 @@ class ShapeWrapper:
                 self._shape.exportStep(norm_path)
             else:
                 Part.export([self._shape], norm_path)
-            print(f"[ScriptCAD] Successfully exported STEP to: {norm_path}")
+            print(f"[PartScribe] Successfully exported STEP to: {norm_path}")
             return True
         except Exception as e:
-            print(f"[ScriptCAD Error] STEP export failed: {e}")
+            print(f"[PartScribe Error] STEP export failed: {e}")
             return False
 
     def export_stl(self, filepath: str, deflection: float = 0.05) -> bool:
@@ -584,10 +584,10 @@ class ShapeWrapper:
                 p1, p2, p3 = pts[f[0]], pts[f[1]], pts[f[2]]
                 m.addFacet(p1.x, p1.y, p1.z, p2.x, p2.y, p2.z, p3.x, p3.y, p3.z)
             m.write(filepath)
-            print(f"[ScriptCAD] Successfully exported STL to: {filepath}")
+            print(f"[PartScribe] Successfully exported STL to: {filepath}")
             return True
         except Exception as e:
-            print(f"[ScriptCAD Error] STL export failed: {e}")
+            print(f"[PartScribe Error] STL export failed: {e}")
             return False
 
     def export_obj(self, filepath: str, deflection: float = 0.05) -> bool:
@@ -603,10 +603,10 @@ class ShapeWrapper:
                 p1, p2, p3 = pts[f[0]], pts[f[1]], pts[f[2]]
                 m.addFacet(p1.x, p1.y, p1.z, p2.x, p2.y, p2.z, p3.x, p3.y, p3.z)
             m.write(filepath)
-            print(f"[ScriptCAD] Successfully exported OBJ to: {filepath}")
+            print(f"[PartScribe] Successfully exported OBJ to: {filepath}")
             return True
         except Exception as e:
-            print(f"[ScriptCAD Error] OBJ export failed: {e}")
+            print(f"[PartScribe Error] OBJ export failed: {e}")
             return False
 
     def export_brep(self, filepath: str) -> bool:
@@ -618,7 +618,7 @@ class ShapeWrapper:
             self._shape.exportBrep(filepath)
             return True
         except Exception as e:
-            print(f"[ScriptCAD Error] BREP export failed: {e}")
+            print(f"[PartScribe Error] BREP export failed: {e}")
             return False
 
     def save_stl(self, filepath: str, deflection: float = 0.05) -> bool:
@@ -652,13 +652,13 @@ class ShapeWrapper:
         directly in both Part Design and Part workbenches.
         """
         if App is None:
-            print(f"[ScriptCAD] show({name}) called outside FreeCAD.")
+            print(f"[PartScribe] show({name}) called outside FreeCAD.")
             return None
 
         if doc is None:
             doc = App.ActiveDocument
             if doc is None:
-                doc = App.newDocument("ScriptCAD_Model")
+                doc = App.newDocument("PartScribe_Model")
 
         # 1. PartDesign Body Mode (Default)
         if as_body or _DEFAULT_AS_BODY:
@@ -731,13 +731,13 @@ class ShapeWrapper:
         doc.recompute()
         return obj
 
-    def to_body(self, name: str = "ScriptCAD_Body", doc=None):
+    def to_body(self, name: str = "PartScribe_Body", doc=None):
         """Directly instantiate this solid as an active PartDesign::Body container."""
         return self.show(name=name, doc=doc, as_body=True)
 
     def __repr__(self):
         vol = round(self.volume, 2)
-        return f"<ScriptCAD ShapeWrapper(volume={vol})>"
+        return f"<PartScribe ShapeWrapper(volume={vol})>"
 
 
 # --- Functional CSG & Top-Level Utility Functions ---
@@ -771,7 +771,7 @@ def intersection(*shapes: Union[ShapeWrapper, Any]) -> ShapeWrapper:
 
 
 def import_step(filepath: str) -> ShapeWrapper:
-    """Import a STEP file from disk into a ScriptCAD ShapeWrapper."""
+    """Import a STEP file from disk into a PartScribe ShapeWrapper."""
     if not os.path.exists(filepath):
         return ShapeWrapper()
     try:
@@ -780,7 +780,7 @@ def import_step(filepath: str) -> ShapeWrapper:
         if len(norm_path) > 1 and norm_path[1] == ":":
             norm_path = norm_path[0].upper() + norm_path[1:]
         if App:
-            doc = App.newDocument("ScriptCAD_ImportTemp")
+            doc = App.newDocument("PartScribe_ImportTemp")
             Import.insert(norm_path, doc.Name)
             doc.recompute()
             shapes = [o.Shape.copy() for o in doc.Objects if hasattr(o, "Shape")]
@@ -793,7 +793,7 @@ def import_step(filepath: str) -> ShapeWrapper:
                     return union(*[ShapeWrapper(s) for s in shapes])
         return ShapeWrapper()
     except Exception as e:
-        print(f"[ScriptCAD Error] Could not import STEP file '{filepath}': {e}")
+        print(f"[PartScribe Error] Could not import STEP file '{filepath}': {e}")
         return ShapeWrapper()
 
 
@@ -806,7 +806,7 @@ def import_brep(filepath: str) -> ShapeWrapper:
         sh.read(filepath)
         return ShapeWrapper(sh)
     except Exception as e:
-        print(f"[ScriptCAD Error] Could not import BREP file '{filepath}': {e}")
+        print(f"[PartScribe Error] Could not import BREP file '{filepath}': {e}")
         return ShapeWrapper()
 
 
@@ -822,7 +822,7 @@ def from_brep(encoded_brep: str) -> ShapeWrapper:
         sh.importBrepFromString(raw)
         return ShapeWrapper(sh)
     except Exception as e:
-        print(f"[ScriptCAD Error] Could not decode B-Rep geometry: {e}")
+        print(f"[PartScribe Error] Could not decode B-Rep geometry: {e}")
         return ShapeWrapper()
 
 

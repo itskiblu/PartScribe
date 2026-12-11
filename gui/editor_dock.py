@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-# SPDX-FileCopyrightText: 2026 ScriptCAD Team
+# SPDX-FileCopyrightText: 2026 PartScribe Team
 
 """
-ScriptCAD Interactive Scripting Dock:
+PartScribe Interactive Scripting Dock:
 Native FreeCAD dockable code editor with live sync, syntax highlighting,
 line numbers, file management (New/Open/Save/Save As), in-editor find/replace,
 font zoom, direct export (STEP/STL/OBJ), and instant execution.
@@ -65,22 +65,22 @@ def get_workbench_icon(local_name: str, *freecad_names: str) -> str:
     return get_icon_path(local_name)
 
 
-ICON_RUN = get_workbench_icon("ScriptCAD_Run.svg", "media-playback-start.svg", "Std_DlgMacroExecuteDirect.svg")
-ICON_LIVE = get_workbench_icon("ScriptCAD_Live.svg")
-ICON_NEW = get_workbench_icon("ScriptCAD_New.svg", "document-new.svg")
-ICON_OPEN = get_workbench_icon("ScriptCAD_Open.svg", "document-open.svg")
-ICON_SAVE = get_workbench_icon("ScriptCAD_Save.svg", "document-save.svg")
-ICON_TO_BODY = get_workbench_icon("ScriptCAD_ToBody.svg", "PartDesign_Body.svg")
-ICON_DECOMPILE = get_workbench_icon("ScriptCAD_Decompile.svg", "document-revert.svg", "applications-python.svg")
-ICON_AUTO_SYNC = get_workbench_icon("ScriptCAD_AutoSync.svg", "view-refresh.svg")
-ICON_OPENSCAD = get_workbench_icon("ScriptCAD_OpenSCAD.svg", "OpenSCAD_Workbench.svg", "applications-engineering.svg")
-ICON_EXPORT = get_workbench_icon("ScriptCAD_Export.svg", "Std_Export.svg")
-ICON_CLEAR = get_workbench_icon("ScriptCAD_Clear.svg")
-ICON_FIND = get_workbench_icon("ScriptCAD_Find.svg", "edit-find.svg", "zoom-fit-best.svg")
-ICON_TEMPLATES = get_workbench_icon("ScriptCAD_Templates.svg", "MacroEditor.svg", "applications-python.svg")
-ICON_CONSOLE = get_workbench_icon("ScriptCAD_Console.svg")
+ICON_RUN = get_workbench_icon("PartScribe_Run.svg", "media-playback-start.svg", "Std_DlgMacroExecuteDirect.svg")
+ICON_LIVE = get_workbench_icon("PartScribe_Live.svg")
+ICON_NEW = get_workbench_icon("PartScribe_New.svg", "document-new.svg")
+ICON_OPEN = get_workbench_icon("PartScribe_Open.svg", "document-open.svg")
+ICON_SAVE = get_workbench_icon("PartScribe_Save.svg", "document-save.svg")
+ICON_TO_BODY = get_workbench_icon("PartScribe_ToBody.svg", "PartDesign_Body.svg")
+ICON_DECOMPILE = get_workbench_icon("PartScribe_Decompile.svg", "document-revert.svg", "applications-python.svg")
+ICON_AUTO_SYNC = get_workbench_icon("PartScribe_AutoSync.svg", "view-refresh.svg")
+ICON_OPENSCAD = get_workbench_icon("PartScribe_OpenSCAD.svg", "OpenSCAD_Workbench.svg", "applications-engineering.svg")
+ICON_EXPORT = get_workbench_icon("PartScribe_Export.svg", "Std_Export.svg")
+ICON_CLEAR = get_workbench_icon("PartScribe_Clear.svg")
+ICON_FIND = get_workbench_icon("PartScribe_Find.svg", "edit-find.svg", "zoom-fit-best.svg")
+ICON_TEMPLATES = get_workbench_icon("PartScribe_Templates.svg", "MacroEditor.svg", "applications-python.svg")
+ICON_CONSOLE = get_workbench_icon("PartScribe_Console.svg")
 ICON_MENU_ARROW = get_icon_path("menu_arrow.svg")
-ICON_WORKBENCH = get_workbench_icon("ScriptCAD_Workbench.svg", "ScriptCAD_Workbench.svg", "freecad.svg")
+ICON_WORKBENCH = get_workbench_icon("PartScribe_Workbench.svg", "PartScribe_Workbench.svg", "freecad.svg")
 ICON_DOCK_OVERLAY = get_icon_path("dock_overlay.svg")
 ICON_DOCK_OVERLAY_HOVER = get_icon_path("dock_overlay_hover.svg")
 ICON_DOCK_FLOAT = get_icon_path("dock_float.svg")
@@ -327,7 +327,7 @@ class CustomDockTitleBar(QWidget):
         self.btn_overlay = QToolButton(self)
         self.btn_overlay.setObjectName("OBTN_Overlay")
         self.btn_overlay.setFixedSize(16, 16)
-        self.btn_overlay.setToolTip(translate("ScriptCAD", "Toggle overlay"))
+        self.btn_overlay.setToolTip(translate("PartScribe", "Toggle overlay"))
         self.btn_overlay.clicked.connect(self._toggle_floating)
         layout.addWidget(self.btn_overlay)
 
@@ -335,7 +335,7 @@ class CustomDockTitleBar(QWidget):
         self.btn_float = QToolButton(self)
         self.btn_float.setObjectName("OBTN_Float")
         self.btn_float.setFixedSize(16, 16)
-        self.btn_float.setToolTip(translate("ScriptCAD", "Toggle floating window"))
+        self.btn_float.setToolTip(translate("PartScribe", "Toggle floating window"))
         self.btn_float.clicked.connect(self._toggle_floating)
         layout.addWidget(self.btn_float)
 
@@ -343,7 +343,7 @@ class CustomDockTitleBar(QWidget):
         self.btn_close = QToolButton(self)
         self.btn_close.setObjectName("OBTN_Close")
         self.btn_close.setFixedSize(16, 16)
-        self.btn_close.setToolTip(translate("ScriptCAD", "Close dock window"))
+        self.btn_close.setToolTip(translate("PartScribe", "Close dock window"))
         self.btn_close.clicked.connect(self.dock.close)
         layout.addWidget(self.btn_close)
 
@@ -426,7 +426,7 @@ class CustomDockTitleBar(QWidget):
         font.setBold(False)
         painter.setFont(font)
 
-        title = self.dock.windowTitle() or "ScriptCAD"
+        title = self.dock.windowTitle() or "PartScribe"
         # Center horizontally and vertically across the title bar
         painter.drawText(self.rect(), Qt.AlignCenter, title)
 
@@ -441,12 +441,12 @@ class CustomDockTitleBar(QWidget):
         self.dock.setFloating(not self.dock.isFloating())
 
 
-class _ScriptCADDocumentObserver:
-    """FreeCAD document observer that notifies ScriptCADEditorDock of 3D model edits."""
+class _PartScribeDocumentObserver:
+    """FreeCAD document observer that notifies PartScribeEditorDock of 3D model edits."""
 
     _IGNORED_PROPS = frozenset({"Visibility", "ViewObject", "Proxy"})
 
-    def __init__(self, dock: "ScriptCADEditorDock"):
+    def __init__(self, dock: "PartScribeEditorDock"):
         self._dock_ref = weakref.ref(dock)
 
     def _is_active_doc(self, doc) -> bool:
@@ -505,15 +505,15 @@ class _ScriptCADDocumentObserver:
         self._notify(doc)
 
 
-class ScriptCADEditorDock(QDockWidget):
+class PartScribeEditorDock(QDockWidget):
     """
-    Main Dock Widget housing the ScriptCAD procedural modeling workspace.
+    Main Dock Widget housing the PartScribe procedural modeling workspace.
     Adopts native FreeCAD QToolBar, FreeCAD theme palette, icons, and commands.
     """
 
     def __init__(self, parent=None):
-        super().__init__("ScriptCAD", parent)
-        self.setObjectName("ScriptCADScriptingDock")
+        super().__init__("PartScribe", parent)
+        self.setObjectName("PartScribeScriptingDock")
         self.setAllowedAreas(Qt.LeftDockWidgetArea | Qt.RightDockWidgetArea)
 
         self.current_filepath: Optional[str] = None
@@ -528,7 +528,7 @@ class ScriptCADEditorDock(QDockWidget):
         self._has_model_synced: bool = False
         self._active_doc_name: Optional[str] = None
         self._doc_scripts: dict[str, dict[str, Any]] = {}
-        self._doc_observer: Optional[_ScriptCADDocumentObserver] = None
+        self._doc_observer: Optional[_PartScribeDocumentObserver] = None
 
         # Live Sync debouncing timer (Code -> 3D Model)
         self.live_timer = QTimer(self)
@@ -638,7 +638,7 @@ class ScriptCADEditorDock(QDockWidget):
         # =====================================================================
         # Header Toolbar (Ranked Left-to-Right from Most-Used to Least-Used)
         # =====================================================================
-        self.toolbar = QToolBar("ScriptCAD Toolbar", container)
+        self.toolbar = QToolBar("PartScribe Toolbar", container)
         self.toolbar.setIconSize(QSize(20, 20))
         self.toolbar.setMovable(False)
 
@@ -646,7 +646,7 @@ class ScriptCADEditorDock(QDockWidget):
         self.btn_run = QToolButton()
         self.btn_run.setObjectName("BtnRun")
         self.btn_run.setIcon(QIcon(ICON_RUN))
-        self.btn_run.setToolTip(translate("ScriptCAD", "Executes the active script (Alt+P or Ctrl+Return)"))
+        self.btn_run.setToolTip(translate("PartScribe", "Executes the active script (Alt+P or Ctrl+Return)"))
         self.btn_run.clicked.connect(self.execute_script)
         self.toolbar.addWidget(self.btn_run)
 
@@ -655,7 +655,7 @@ class ScriptCADEditorDock(QDockWidget):
         self.btn_live.setObjectName("BtnLive")
         self.btn_live.setIcon(QIcon(ICON_LIVE))
         self.btn_live.setCheckable(True)
-        self.btn_live.setToolTip(translate("ScriptCAD", "Automatically re-executes the script as you type"))
+        self.btn_live.setToolTip(translate("PartScribe", "Automatically re-executes the script as you type"))
         self.btn_live.toggled.connect(self.on_live_toggle)
         self.toolbar.addWidget(self.btn_live)
 
@@ -665,14 +665,14 @@ class ScriptCADEditorDock(QDockWidget):
         self.btn_body.setIcon(QIcon(ICON_TO_BODY))
         self.btn_body.setCheckable(True)
         self.btn_body.setChecked(True)
-        self.btn_body.setToolTip(translate("ScriptCAD", "Wraps output solids into active PartDesign Body container"))
+        self.btn_body.setToolTip(translate("PartScribe", "Wraps output solids into active PartDesign Body container"))
         self.toolbar.addWidget(self.btn_body)
 
         # 4. Model Decompiler Action (Generate Script from Model)
         self.btn_decompile = QToolButton()
         self.btn_decompile.setObjectName("BtnDecompile")
         self.btn_decompile.setIcon(QIcon(ICON_DECOMPILE))
-        self.btn_decompile.setToolTip(translate("ScriptCAD", "Decompile 3D model into procedural Python code (Ctrl+Shift+D). Auto-decompiles entire model if nothing is selected."))
+        self.btn_decompile.setToolTip(translate("PartScribe", "Decompile 3D model into procedural Python code (Ctrl+Shift+D). Auto-decompiles entire model if nothing is selected."))
         self.btn_decompile.clicked.connect(self.decompile_model_to_editor)
         self.toolbar.addWidget(self.btn_decompile)
 
@@ -682,7 +682,7 @@ class ScriptCADEditorDock(QDockWidget):
         self.btn_auto_sync.setIcon(QIcon(ICON_AUTO_SYNC))
         self.btn_auto_sync.setCheckable(True)
         self.btn_auto_sync.setChecked(True)
-        self.btn_auto_sync.setToolTip(translate("ScriptCAD", "Live Model Updates: automatically generates and updates the script when the 3D model changes"))
+        self.btn_auto_sync.setToolTip(translate("PartScribe", "Live Model Updates: automatically generates and updates the script when the 3D model changes"))
         self.btn_auto_sync.toggled.connect(self.on_auto_sync_toggle)
         self.toolbar.addWidget(self.btn_auto_sync)
 
@@ -690,7 +690,7 @@ class ScriptCADEditorDock(QDockWidget):
         self.btn_scad = QToolButton()
         self.btn_scad.setObjectName("BtnOpenSCAD")
         self.btn_scad.setIcon(QIcon(ICON_OPENSCAD))
-        self.btn_scad.setToolTip(translate("ScriptCAD", "Convert OpenSCAD script to ScriptCAD Python (Ctrl+Shift+O)"))
+        self.btn_scad.setToolTip(translate("PartScribe", "Convert OpenSCAD script to PartScribe Python (Ctrl+Shift+O)"))
         self.btn_scad.clicked.connect(self.convert_openscad_to_python)
         self.toolbar.addWidget(self.btn_scad)
 
@@ -700,7 +700,7 @@ class ScriptCADEditorDock(QDockWidget):
         self.btn_templates = QToolButton()
         self.btn_templates.setObjectName("BtnTemplates")
         self.btn_templates.setIcon(QIcon(ICON_TEMPLATES))
-        self.btn_templates.setToolTip(translate("ScriptCAD", "Loads pre-made procedural CAD scripts and recipes"))
+        self.btn_templates.setToolTip(translate("PartScribe", "Loads pre-made procedural CAD scripts and recipes"))
         self.btn_templates.setPopupMode(QToolButton.InstantPopup)
         self.setup_templates_menu()
         self.toolbar.addWidget(self.btn_templates)
@@ -710,19 +710,19 @@ class ScriptCADEditorDock(QDockWidget):
         # 5. File Operations: Save, Open, New (Ordered by active coding frequency)
         self.btn_save = QToolButton()
         self.btn_save.setIcon(QIcon(ICON_SAVE))
-        self.btn_save.setToolTip(translate("ScriptCAD", "Saves the active script to disk (Ctrl+S)"))
+        self.btn_save.setToolTip(translate("PartScribe", "Saves the active script to disk (Ctrl+S)"))
         self.btn_save.clicked.connect(self.save_script)
         self.toolbar.addWidget(self.btn_save)
 
         self.btn_open = QToolButton()
         self.btn_open.setIcon(QIcon(ICON_OPEN))
-        self.btn_open.setToolTip(translate("ScriptCAD", "Opens a script from disk (Ctrl+O)"))
+        self.btn_open.setToolTip(translate("PartScribe", "Opens a script from disk (Ctrl+O)"))
         self.btn_open.clicked.connect(self.open_script)
         self.toolbar.addWidget(self.btn_open)
 
         self.btn_new = QToolButton()
         self.btn_new.setIcon(QIcon(ICON_NEW))
-        self.btn_new.setToolTip(translate("ScriptCAD", "Creates a new blank script (Ctrl+N)"))
+        self.btn_new.setToolTip(translate("PartScribe", "Creates a new blank script (Ctrl+N)"))
         self.btn_new.clicked.connect(self.new_script)
         self.toolbar.addWidget(self.btn_new)
 
@@ -732,7 +732,7 @@ class ScriptCADEditorDock(QDockWidget):
         self.btn_export = QToolButton()
         self.btn_export.setObjectName("BtnExport")
         self.btn_export.setIcon(QIcon(ICON_EXPORT))
-        self.btn_export.setToolTip(translate("ScriptCAD", "Exports active 3D model to STEP, STL, or OBJ format"))
+        self.btn_export.setToolTip(translate("PartScribe", "Exports active 3D model to STEP, STL, or OBJ format"))
         self.btn_export.setPopupMode(QToolButton.InstantPopup)
         self.setup_export_menu()
         self.toolbar.addWidget(self.btn_export)
@@ -742,7 +742,7 @@ class ScriptCADEditorDock(QDockWidget):
         # 7. Search / Find (Code Navigation)
         self.btn_find_toggle = QToolButton()
         self.btn_find_toggle.setIcon(QIcon(ICON_FIND))
-        self.btn_find_toggle.setToolTip(translate("ScriptCAD", "Searches text in code (Ctrl+F)"))
+        self.btn_find_toggle.setToolTip(translate("PartScribe", "Searches text in code (Ctrl+F)"))
         self.btn_find_toggle.clicked.connect(self.toggle_find_bar)
         self.toolbar.addWidget(self.btn_find_toggle)
 
@@ -756,24 +756,24 @@ class ScriptCADEditorDock(QDockWidget):
         find_layout.setContentsMargins(2, 2, 2, 2)
         find_layout.setSpacing(4)
 
-        find_lbl = QLabel(translate("ScriptCAD", "Find:"))
+        find_lbl = QLabel(translate("PartScribe", "Find:"))
         find_layout.addWidget(find_lbl)
 
         self.find_input = QLineEdit()
-        self.find_input.setPlaceholderText(translate("ScriptCAD", "Search code..."))
+        self.find_input.setPlaceholderText(translate("PartScribe", "Search code..."))
         self.find_input.returnPressed.connect(self.find_next)
         find_layout.addWidget(self.find_input)
 
-        self.btn_find_next = QPushButton(translate("ScriptCAD", "Next"))
+        self.btn_find_next = QPushButton(translate("PartScribe", "Next"))
         self.btn_find_next.clicked.connect(self.find_next)
         find_layout.addWidget(self.btn_find_next)
 
-        self.btn_find_prev = QPushButton(translate("ScriptCAD", "Prev"))
+        self.btn_find_prev = QPushButton(translate("PartScribe", "Prev"))
         self.btn_find_prev.clicked.connect(self.find_prev)
         find_layout.addWidget(self.btn_find_prev)
 
         self.btn_find_close = QPushButton("✕")
-        self.btn_find_close.setToolTip(translate("ScriptCAD", "Closes find bar (Esc)"))
+        self.btn_find_close.setToolTip(translate("PartScribe", "Closes find bar (Esc)"))
         self.btn_find_close.setMaximumWidth(28)
         self.btn_find_close.clicked.connect(self.toggle_find_bar)
         find_layout.addWidget(self.btn_find_close)
@@ -805,8 +805,8 @@ class ScriptCADEditorDock(QDockWidget):
         console_header.setContentsMargins(2, 2, 2, 0)
 
         self.btn_console_drawer_title = QToolButton()
-        self.btn_console_drawer_title.setText(translate("ScriptCAD", "▲ Console Output"))
-        self.btn_console_drawer_title.setToolTip(translate("ScriptCAD", "Expands or collapses output console (Ctrl+` or F8)"))
+        self.btn_console_drawer_title.setText(translate("PartScribe", "▲ Console Output"))
+        self.btn_console_drawer_title.setToolTip(translate("PartScribe", "Expands or collapses output console (Ctrl+` or F8)"))
         self.btn_console_drawer_title.setStyleSheet("border: none; background: transparent; color: #999999; font-weight: 500; font-size: 11px;")
         self.btn_console_drawer_title.clicked.connect(self.toggle_console_drawer)
         console_header.addWidget(self.btn_console_drawer_title)
@@ -814,8 +814,8 @@ class ScriptCADEditorDock(QDockWidget):
         console_header.addStretch()
 
         self.btn_clear_console = QToolButton()
-        self.btn_clear_console.setText(translate("ScriptCAD", "Clear Log"))
-        self.btn_clear_console.setToolTip(translate("ScriptCAD", "Clears the console output log"))
+        self.btn_clear_console.setText(translate("PartScribe", "Clear Log"))
+        self.btn_clear_console.setToolTip(translate("PartScribe", "Clears the console output log"))
         self.btn_clear_console.clicked.connect(lambda: self.console_output.clear())
         console_header.addWidget(self.btn_clear_console)
 
@@ -910,17 +910,17 @@ class ScriptCADEditorDock(QDockWidget):
     def setup_export_menu(self):
         menu = QMenu(self)
 
-        act_step = QAction(translate("ScriptCAD", "Export to STEP (.step)..."), self)
+        act_step = QAction(translate("PartScribe", "Export to STEP (.step)..."), self)
         act_step.setIcon(QIcon(ICON_EXPORT))
         act_step.triggered.connect(lambda: self.export_model("step"))
         menu.addAction(act_step)
 
-        act_stl = QAction(translate("ScriptCAD", "Export to STL (.stl)..."), self)
+        act_stl = QAction(translate("PartScribe", "Export to STL (.stl)..."), self)
         act_stl.setIcon(QIcon(ICON_EXPORT))
         act_stl.triggered.connect(lambda: self.export_model("stl"))
         menu.addAction(act_stl)
 
-        act_obj = QAction(translate("ScriptCAD", "Export to OBJ (.obj)..."), self)
+        act_obj = QAction(translate("PartScribe", "Export to OBJ (.obj)..."), self)
         act_obj.setIcon(QIcon(ICON_EXPORT))
         act_obj.triggered.connect(lambda: self.export_model("obj"))
         menu.addAction(act_obj)
@@ -967,7 +967,7 @@ class ScriptCADEditorDock(QDockWidget):
             self.is_modified = False
             self.update_dock_title()
             self.status_label.setText(f"Opened: {os.path.basename(filepath)}")
-            self.console_output.appendPlainText(f"[ScriptCAD] Opened file: {filepath}")
+            self.console_output.appendPlainText(f"[PartScribe] Opened file: {filepath}")
         except Exception as e:
             QMessageBox.critical(self, "Open Error", f"Could not open file: {e}")
 
@@ -981,7 +981,7 @@ class ScriptCADEditorDock(QDockWidget):
             self.is_modified = False
             self.update_dock_title()
             self.status_label.setText(f"Saved: {os.path.basename(self.current_filepath)}")
-            self.console_output.appendPlainText(f"[ScriptCAD] Saved to: {self.current_filepath}")
+            self.console_output.appendPlainText(f"[PartScribe] Saved to: {self.current_filepath}")
             return True
         except Exception as e:
             QMessageBox.critical(self, "Save Error", f"Could not save file: {e}")
@@ -1004,9 +1004,9 @@ class ScriptCADEditorDock(QDockWidget):
     def update_dock_title(self):
         star = " *" if self.is_modified else ""
         if self.current_filepath:
-            self.setWindowTitle(f"ScriptCAD - {os.path.basename(self.current_filepath)}{star}")
+            self.setWindowTitle(f"PartScribe - {os.path.basename(self.current_filepath)}{star}")
         else:
-            self.setWindowTitle(f"ScriptCAD{star}")
+            self.setWindowTitle(f"PartScribe{star}")
 
     # --- Find Bar ---
 
@@ -1097,8 +1097,8 @@ class ScriptCADEditorDock(QDockWidget):
             return
 
         try:
-            import scriptcad
-            wrapper = scriptcad.ShapeWrapper(target_obj.Shape)
+            import partscribe
+            wrapper = partscribe.ShapeWrapper(target_obj.Shape)
             if fmt == "step":
                 success = wrapper.export_step(filepath)
             elif fmt == "stl":
@@ -1110,7 +1110,7 @@ class ScriptCADEditorDock(QDockWidget):
 
             if success:
                 self.status_label.setText(f"Exported {fmt.upper()}: {os.path.basename(filepath)}")
-                self.console_output.appendPlainText(f"[ScriptCAD] Successfully exported: {filepath}")
+                self.console_output.appendPlainText(f"[PartScribe] Successfully exported: {filepath}")
             else:
                 self.status_label.setText("Export failed.")
         except Exception as e:
@@ -1144,7 +1144,7 @@ class ScriptCADEditorDock(QDockWidget):
         if App is None or not hasattr(App, "addDocumentObserver"):
             return
         if self._doc_observer is None:
-            self._doc_observer = _ScriptCADDocumentObserver(self)
+            self._doc_observer = _PartScribeDocumentObserver(self)
             try:
                 App.addDocumentObserver(self._doc_observer)
             except Exception:
@@ -1170,7 +1170,7 @@ class ScriptCADEditorDock(QDockWidget):
             self.sync_from_active_document(silent_if_empty=True)
 
     def on_workbench_activated(self):
-        """Called when switching to the ScriptCAD workbench."""
+        """Called when switching to the PartScribe workbench."""
         self._register_doc_observer()
         if self.btn_auto_sync.isChecked():
             self.sync_from_active_document(silent_if_empty=True)
@@ -1256,12 +1256,12 @@ class ScriptCADEditorDock(QDockWidget):
 
         self._is_auto_decompiling = True
         try:
-            from scriptcad.decompiler import decompile, get_document_models
+            from partscribe.decompiler import decompile, get_document_models
 
             targets = get_document_models(doc)
             if not targets:
                 if not silent_if_empty and self._has_model_synced:
-                    empty_stub = "# Active document has no 3D models.\nfrom scriptcad import *\n"
+                    empty_stub = "# Active document has no 3D models.\nfrom partscribe import *\n"
                     if self.editor.toPlainText() != empty_stub:
                         self._set_editor_text_programmatically(empty_stub)
                     self.is_modified = False
@@ -1283,7 +1283,7 @@ class ScriptCADEditorDock(QDockWidget):
         except Exception as e:
             if App and hasattr(App, "Console"):
                 try:
-                    App.Console.PrintWarning(f"[ScriptCAD] Live Model Sync error: {e}\n")
+                    App.Console.PrintWarning(f"[PartScribe] Live Model Sync error: {e}\n")
                 except Exception:
                     pass
             if not silent_if_empty:
@@ -1304,7 +1304,7 @@ class ScriptCADEditorDock(QDockWidget):
         """Build the Templates dropdown menu with pre-made procedural CAD scripts."""
         menu = QMenu(self)
 
-        act_new = QAction(translate("ScriptCAD", "New Blank Script"), self)
+        act_new = QAction(translate("PartScribe", "New Blank Script"), self)
         act_new.setIcon(QIcon(ICON_NEW))
         act_new.setShortcut(QKeySequence("Ctrl+N"))
         act_new.triggered.connect(self.new_script)
@@ -1368,39 +1368,39 @@ class ScriptCADEditorDock(QDockWidget):
                         pass
             doc.recompute()
             self.status_label.setText("Document cleared.")
-            self.console_output.appendPlainText("[ScriptCAD] Cleared active document.")
+            self.console_output.appendPlainText("[PartScribe] Cleared active document.")
 
     def convert_selection_to_body(self):
         """Wrap selected Part solid into an active PartDesign Body."""
         try:
-            import scriptcad
-            body = scriptcad.convert_to_body()
+            import partscribe
+            body = partscribe.convert_to_body()
             if body:
                 self.status_label.setText(f"✓ Converted into active Body: {body.Name}")
-                self.console_output.appendPlainText(f"[ScriptCAD] Successfully converted into active PartDesign::Body '{body.Name}'.")
+                self.console_output.appendPlainText(f"[PartScribe] Successfully converted into active PartDesign::Body '{body.Name}'.")
             else:
                 self.status_label.setText("Select a Part solid to wrap into Body")
         except Exception as e:
-            self.console_output.appendPlainText(f"[ScriptCAD Error] Could not convert to Body: {e}")
+            self.console_output.appendPlainText(f"[PartScribe Error] Could not convert to Body: {e}")
 
     def decompile_model_to_editor(self):
         """Decompile the selected FreeCAD 3D object or active document into procedural code."""
         if App is None or App.ActiveDocument is None:
-            self.console_output.appendPlainText("[ScriptCAD] No active FreeCAD document to decompile.")
+            self.console_output.appendPlainText("[PartScribe] No active FreeCAD document to decompile.")
             self.status_label.setText("No active document.")
             return
 
         try:
             import importlib
-            import scriptcad.core
-            import scriptcad.primitives
-            import scriptcad.decompiler
-            importlib.reload(scriptcad.core)
-            importlib.reload(scriptcad.primitives)
-            importlib.reload(scriptcad.decompiler)
-            from scriptcad.decompiler import decompile, get_document_models
+            import partscribe.core
+            import partscribe.primitives
+            import partscribe.decompiler
+            importlib.reload(partscribe.core)
+            importlib.reload(partscribe.primitives)
+            importlib.reload(partscribe.decompiler)
+            from partscribe.decompiler import decompile, get_document_models
         except Exception:
-            from scriptcad.decompiler import decompile, get_document_models
+            from partscribe.decompiler import decompile, get_document_models
 
         targets = []
         if Gui is not None:
@@ -1416,16 +1416,16 @@ class ScriptCADEditorDock(QDockWidget):
             is_whole_model = True
 
         if not targets:
-            self.console_output.appendPlainText("[ScriptCAD] No 3D models found in active document.")
+            self.console_output.appendPlainText("[PartScribe] No 3D models found in active document.")
             self.status_label.setText("No 3D models found.")
             return
 
         target_names = ", ".join(getattr(t, "Label", t.Name) for t in targets)
         if is_whole_model:
-            self.console_output.appendPlainText(f"[ScriptCAD] No part selected: auto-generating script for entire model ({target_names})...")
+            self.console_output.appendPlainText(f"[PartScribe] No part selected: auto-generating script for entire model ({target_names})...")
             self.status_label.setText(f"Auto-decompiling entire model ({target_names})...")
         else:
-            self.console_output.appendPlainText(f"[ScriptCAD] Decompiling selected 3D model: {target_names}...")
+            self.console_output.appendPlainText(f"[PartScribe] Decompiling selected 3D model: {target_names}...")
             self.status_label.setText(f"Decompiling {target_names}...")
 
         try:
@@ -1438,7 +1438,7 @@ class ScriptCADEditorDock(QDockWidget):
                     QMessageBox.Yes | QMessageBox.No
                 )
                 if ret != QMessageBox.Yes:
-                    self.console_output.appendPlainText("[ScriptCAD] Decompilation cancelled by user.")
+                    self.console_output.appendPlainText("[PartScribe] Decompilation cancelled by user.")
                     self.status_label.setText("Decompilation cancelled.")
                     return
 
@@ -1450,28 +1450,28 @@ class ScriptCADEditorDock(QDockWidget):
             self.update_dock_title()
             scope_done = f"Entire model ({target_names})" if is_whole_model else f"Model '{target_names}'"
             self.status_label.setText(f"✓ Decompiled: {scope_done}")
-            self.console_output.appendPlainText(f"[ScriptCAD] Successfully generated procedural script for {scope_done}!")
+            self.console_output.appendPlainText(f"[PartScribe] Successfully generated procedural script for {scope_done}!")
         except Exception as e:
             import traceback
             tb = traceback.format_exc()
-            self.console_output.appendPlainText(f"[ScriptCAD Error] Decompilation failed: {e}\n{tb}")
+            self.console_output.appendPlainText(f"[PartScribe Error] Decompilation failed: {e}\n{tb}")
             self.status_label.setText("Decompilation error.")
 
     def convert_openscad_to_python(self):
-        """Transpile OpenSCAD script in the editor into idiomatic ScriptCAD Python code."""
+        """Transpile OpenSCAD script in the editor into idiomatic PartScribe Python code."""
         code = self.editor.toPlainText().strip()
         if not code:
             self.status_label.setText("Editor is empty.")
             return
 
         try:
-            import scriptcad
-            py_code = scriptcad.transpile_openscad(code)
+            import partscribe
+            py_code = partscribe.transpile_openscad(code)
             self.editor.setPlainText(py_code)
             self.is_modified = True
             self.update_dock_title()
-            self.status_label.setText("✓ Converted OpenSCAD to ScriptCAD Python")
-            self.console_output.appendPlainText("[ScriptCAD] Successfully converted OpenSCAD to ScriptCAD Python script.")
+            self.status_label.setText("✓ Converted OpenSCAD to PartScribe Python")
+            self.console_output.appendPlainText("[PartScribe] Successfully converted OpenSCAD to PartScribe Python script.")
         except Exception as e:
             QMessageBox.critical(self, "OpenSCAD Conversion Error", f"Could not convert OpenSCAD script: {e}")
 
@@ -1514,7 +1514,7 @@ class ScriptCADEditorDock(QDockWidget):
         show_re = re.compile(r"^(.+?)\.show\((.*)\)\s*$")
         for line in lines[start_idx:]:
             stripped = line.strip()
-            if stripped.startswith("from scriptcad import") or stripped.startswith("import scriptcad"):
+            if stripped.startswith("from partscribe import") or stripped.startswith("import partscribe"):
                 continue
             m = show_re.match(stripped)
             if m:
@@ -1543,13 +1543,13 @@ class ScriptCADEditorDock(QDockWidget):
         return json.dumps({"code": "\n".join(cleaned), "var": src_var})
 
     def _attach_script_source_to_doc(self, doc, code: str):
-        """Store clean ScriptCAD source on generated Body/Body_Geometry so live edits preserve it."""
+        """Store clean PartScribe source on generated Body/Body_Geometry so live edits preserve it."""
         if doc is None or not hasattr(doc, "Objects"):
             return
         for obj in doc.Objects:
             type_id = getattr(obj, "TypeId", "")
             if type_id == "PartDesign::Body":
-                # Only attach when BaseFeature is a ScriptCAD-generated Geometry feature (or empty)
+                # Only attach when BaseFeature is a PartScribe-generated Geometry feature (or empty)
                 base_feat = getattr(obj, "BaseFeature", None)
                 if base_feat is not None and getattr(base_feat, "TypeId", "") == "Part::Feature":
                     label = getattr(obj, "Label", None) or getattr(obj, "Name", "Body")
@@ -1557,14 +1557,14 @@ class ScriptCADEditorDock(QDockWidget):
                     if payload:
                         for target in (obj, base_feat):
                             try:
-                                if not hasattr(target, "ScriptCAD_Source"):
+                                if not hasattr(target, "PartScribe_Source"):
                                     target.addProperty(
                                         "App::PropertyString",
-                                        "ScriptCAD_Source",
-                                        "ScriptCAD",
-                                        "Original ScriptCAD procedural source",
+                                        "PartScribe_Source",
+                                        "PartScribe",
+                                        "Original PartScribe procedural source",
                                     )
-                                target.ScriptCAD_Source = payload
+                                target.PartScribe_Source = payload
                             except Exception:
                                 pass
 
@@ -1572,8 +1572,8 @@ class ScriptCADEditorDock(QDockWidget):
 
         # Sync PartDesign mode from checkbox
         try:
-            import scriptcad
-            scriptcad.set_partdesign_mode(self.btn_body.isChecked())
+            import partscribe
+            partscribe.set_partdesign_mode(self.btn_body.isChecked())
         except Exception:
             pass
 
@@ -1583,42 +1583,42 @@ class ScriptCADEditorDock(QDockWidget):
 
         doc = None
         if App:
-            doc = App.ActiveDocument or App.newDocument("ScriptCAD_Project")
-            doc.openTransaction("ScriptCAD Run")
+            doc = App.ActiveDocument or App.newDocument("PartScribe_Project")
+            doc.openTransaction("PartScribe Run")
 
-        # Prepare execution namespace with scriptcad pre-imported
+        # Prepare execution namespace with partscribe pre-imported
         scope: dict[str, Any] = {
             "__name__": "__main__",
             "App": App,
             "Gui": Gui
         }
 
-        # Inject scriptcad module symbols into scope
+        # Inject partscribe module symbols into scope
         try:
-            import scriptcad
-            for attr in scriptcad.__all__:
-                scope[attr] = getattr(scriptcad, attr)
-            scope["scriptcad"] = scriptcad
-            scope["blendcad"] = scriptcad
+            import partscribe
+            for attr in partscribe.__all__:
+                scope[attr] = getattr(partscribe, attr)
+            scope["partscribe"] = partscribe
+            scope["blendcad"] = partscribe
         except Exception as e:
-            stdout_buf.write(f"[ScriptCAD Warning] Could not pre-import scriptcad: {e}\n")
+            stdout_buf.write(f"[PartScribe Warning] Could not pre-import partscribe: {e}\n")
 
         # Check if input is OpenSCAD code
         is_scad = False
         try:
-            import scriptcad
-            if scriptcad.is_openscad_code(code):
+            import partscribe
+            if partscribe.is_openscad_code(code):
                 is_scad = True
-                stdout_buf.write("[ScriptCAD] OpenSCAD script detected — compiling into ScriptCAD solid...\n")
-                code = scriptcad.transpile_openscad(code)
+                stdout_buf.write("[PartScribe] OpenSCAD script detected — compiling into PartScribe solid...\n")
+                code = partscribe.transpile_openscad(code)
         except Exception as e:
-            stdout_buf.write(f"[ScriptCAD OpenSCAD Transpiler Warning] {e}\n")
+            stdout_buf.write(f"[PartScribe OpenSCAD Transpiler Warning] {e}\n")
 
         # Automatically order out-of-order top-level dependencies without changing valid order
         try:
-            import scriptcad
-            if hasattr(scriptcad, "order_script_statements"):
-                code = scriptcad.order_script_statements(code)
+            import partscribe
+            if hasattr(partscribe, "order_script_statements"):
+                code = partscribe.order_script_statements(code)
         except Exception:
             pass
 
@@ -1637,19 +1637,19 @@ class ScriptCADEditorDock(QDockWidget):
                 cand_name = "Model"
                 preferred = ["rack", "model", "result", "part", "assembly", "solid", "final_part"]
                 for p in preferred:
-                    if p in scope and isinstance(scope[p], scriptcad.ShapeWrapper):
+                    if p in scope and isinstance(scope[p], partscribe.ShapeWrapper):
                         candidate = scope[p]
                         cand_name = p.capitalize()
                         break
                 if candidate is None:
                     for k, v in reversed(list(scope.items())):
-                        if not k.startswith("_") and k not in scriptcad.__all__ and isinstance(v, scriptcad.ShapeWrapper):
+                        if not k.startswith("_") and k not in partscribe.__all__ and isinstance(v, partscribe.ShapeWrapper):
                             candidate = v
                             cand_name = k.capitalize()
                             break
                 if candidate is not None:
                     candidate.show(cand_name)
-                    stdout_buf.write(f"[ScriptCAD] Auto-displayed generated solid: '{cand_name}'\n")
+                    stdout_buf.write(f"[PartScribe] Auto-displayed generated solid: '{cand_name}'\n")
 
             if doc:
                 self._attach_script_source_to_doc(doc, code)
@@ -1677,11 +1677,11 @@ class ScriptCADEditorDock(QDockWidget):
         if App and hasattr(App, "Console"):
             try:
                 if success:
-                    App.Console.PrintMessage(f"[ScriptCAD] Run finished in {elapsed_ms}ms\n")
+                    App.Console.PrintMessage(f"[PartScribe] Run finished in {elapsed_ms}ms\n")
                     if out_str:
                         App.Console.PrintMessage(out_str.strip() + "\n")
                 else:
-                    App.Console.PrintError(f"[ScriptCAD Error] ({elapsed_ms}ms):\n{error_msg}\n")
+                    App.Console.PrintError(f"[PartScribe Error] ({elapsed_ms}ms):\n{error_msg}\n")
             except Exception:
                 pass
 
@@ -1705,8 +1705,8 @@ class ScriptCADEditorDock(QDockWidget):
 # Preset Template Scripts
 # =============================================================================
 
-PRESET_CSG = '''# ScriptCAD: Quickstart CSG Solid
-from scriptcad import *
+PRESET_CSG = '''# PartScribe: Quickstart CSG Solid
+from partscribe import *
 
 # 1. Create base body
 body = Box(length=40, width=40, height=15, center=True)
@@ -1725,9 +1725,9 @@ for x in [-14, 14]:
 result.fillet(1.0).color(0.2, 0.6, 0.9).show("ParametricMount")
 '''
 
-PRESET_RADIAL_FINS = '''# ScriptCAD: Radial Heat Sink / Turbofan Blades (.polar_array)
+PRESET_RADIAL_FINS = '''# PartScribe: Radial Heat Sink / Turbofan Blades (.polar_array)
 import math
-from scriptcad import *
+from partscribe import *
 
 # 1. Center hub and motor bore
 hub = Cylinder(r=12, h=30, center=True)
@@ -1743,9 +1743,9 @@ assembly = core + fins
 assembly.color(0.85, 0.85, 0.88).show("TurbineRotor")
 '''
 
-PRESET_TWISTED_LOFT = '''# ScriptCAD: Twisted Organic Vase (Loft Art)
+PRESET_TWISTED_LOFT = '''# PartScribe: Twisted Organic Vase (Loft Art)
 import math
-from scriptcad import *
+from partscribe import *
 
 profiles = []
 layers = 10
@@ -1770,8 +1770,8 @@ vase = Loft(profiles, solid=True)
 vase.color(0.9, 0.45, 0.2).show("TwistedVase")
 '''
 
-PRESET_SOLIDIFIED_WAVE = '''# ScriptCAD: Procedural Mesh Art Solidified into CAD Solid
-from scriptcad import *
+PRESET_SOLIDIFIED_WAVE = '''# PartScribe: Procedural Mesh Art Solidified into CAD Solid
+from partscribe import *
 
 # 1. Generate 3D procedural wave surface
 wave_mesh = MeshArt.ripple_plane(size=60.0, resolution=25, wave_height=4.0, frequency=0.25)
@@ -1786,8 +1786,8 @@ part = solid_wave - hole
 part.color(0.15, 0.75, 0.7).show("WatertightArtSolid")
 '''
 
-PRESET_SHELL_ENCLOSURE = '''# ScriptCAD: Parametric Enclosure with Native Shelling (.shell)
-from scriptcad import *
+PRESET_SHELL_ENCLOSURE = '''# PartScribe: Parametric Enclosure with Native Shelling (.shell)
+from partscribe import *
 
 # 1. Solid outer case with rounded corners
 outer = Box(70, 50, 25, center=True).fillet(3.0)
@@ -1805,8 +1805,8 @@ for x in [-28, 28]:
 case.color(0.3, 0.35, 0.4).show("ShelledEnclosure")
 '''
 
-PRESET_SWEPT_PIPE = '''# ScriptCAD: Swept Curved Pipe & Mounting Flange (Sweep along Spline)
-from scriptcad import *
+PRESET_SWEPT_PIPE = '''# PartScribe: Swept Curved Pipe & Mounting Flange (Sweep along Spline)
+from partscribe import *
 
 # 1. Define a 3D curved guide path using a B-Spline
 path_points = [
@@ -1833,30 +1833,30 @@ assembly = curved_pipe + flange
 assembly.color(0.8, 0.5, 0.2).show("SweptPipeAssembly")
 '''
 
-PRESET_SPRING = '''# ScriptCAD: Parametric Compression Spring (Helix)
-from scriptcad import *
+PRESET_SPRING = '''# PartScribe: Parametric Compression Spring (Helix)
+from partscribe import *
 
 # Create a solid helical coil spring in 1 line
 coil = Spring(pitch=6.0, height=45.0, radius=12.0, wire_radius=1.8)
 coil.color(0.3, 0.7, 0.9).show("CompressionSpring")
 '''
 
-PRESET_TEXT_PLAQUE = '''# ScriptCAD: 3D Embossed Text Plaque
-from scriptcad import *
+PRESET_TEXT_PLAQUE = '''# PartScribe: 3D Embossed Text Plaque
+from partscribe import *
 
 # 1. Base plaque with beveled chamfer
 base = Box(80, 35, 6, center=True).fillet(2.0)
 
 # 2. 3D extruded lettering embossed on the top face
-label = Text("ScriptCAD", size=10.0, thickness=2.5, center=True).at(z=3.0)
+label = Text("PartScribe", size=10.0, thickness=2.5, center=True).at(z=3.0)
 
 # 3. Combine plaque and embossed lettering
 plaque = base + label
 plaque.color(0.2, 0.6, 0.85).show("TextPlaque")
 '''
 
-PRESET_OPENSCAD_BRACKET = '''// ScriptCAD: Native OpenSCAD Parametric Mounting Bracket
-// (Executes directly in ScriptCAD, or press Ctrl+Shift+O to convert to Python!)
+PRESET_OPENSCAD_BRACKET = '''// PartScribe: Native OpenSCAD Parametric Mounting Bracket
+// (Executes directly in PartScribe, or press Ctrl+Shift+O to convert to Python!)
 
 width = 60;
 depth = 40;
@@ -1880,8 +1880,8 @@ difference() {
 }
 '''
 
-PRESET_OPENSCAD_TURBINE = '''// ScriptCAD: Native OpenSCAD Radial Array Turbine
-// (Executes directly in ScriptCAD, or press Ctrl+Shift+O to convert to Python!)
+PRESET_OPENSCAD_TURBINE = '''// PartScribe: Native OpenSCAD Radial Array Turbine
+// (Executes directly in PartScribe, or press Ctrl+Shift+O to convert to Python!)
 
 hub_radius = 12;
 hub_height = 24;
@@ -1903,4 +1903,4 @@ for (i = [0 : num_blades - 1]) {
 '''
 
 # Backward-compatibility alias
-BlendCADEditorDock = ScriptCADEditorDock
+BlendCADEditorDock = PartScribeEditorDock

@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-# SPDX-FileCopyrightText: 2026 ScriptCAD Team
+# SPDX-FileCopyrightText: 2026 PartScribe Team
 
 """
-Unit tests for the ScriptCAD Model Decompiler engine.
+Unit tests for the PartScribe Model Decompiler engine.
 Tests reverse-engineering of FreeCAD CSG primitives, booleans, transforms,
 PartDesign bodies, and round-trip code execution.
 """
@@ -16,8 +16,8 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if REPO_ROOT not in sys.path:
     sys.path.insert(0, REPO_ROOT)
 
-import scriptcad as sc
-from scriptcad.decompiler import decompile, ModelDecompiler
+import partscribe as sc
+from partscribe.decompiler import decompile, ModelDecompiler
 
 try:
     import FreeCAD as App
@@ -403,7 +403,7 @@ class TestModelDecompiler(unittest.TestCase):
         """Verify multi-wire sketch, ThroughAll pocket, and XZ_Plane Midplane Pad round-trip accurately."""
         import Part
         import Sketcher
-        import scriptcad as sc
+        import partscribe as sc
 
         body = self.doc.addObject("PartDesign::Body", "Body")
         sk1 = body.newObject("Sketcher::SketchObject", "Sketch")
@@ -483,7 +483,7 @@ class TestModelDecompiler(unittest.TestCase):
         res_body3 = exec_locals3["hole_body"]
         self.assertAlmostEqual(res_body3.shape.Volume, body3.Shape.Volume, places=1)
 
-        # Also test ScriptCAD-generated Body_Geometry + subsequent PartDesign Pad decompiles cleanly without from_brep
+        # Also test PartScribe-generated Body_Geometry + subsequent PartDesign Pad decompiles cleanly without from_brep
         sc.set_partdesign_mode(True)
         base = sc.Polygon([(0, 0), (40, 0), (20, 35)]).extrude(10.0)
         base.show("BodyGeomTest")
@@ -510,7 +510,7 @@ class TestModelDecompiler(unittest.TestCase):
 
     def test_assembly_app_part_and_link_all_geometry_present(self):
         """Verify App::Part placements and App::Link instances are all included in generated scripts."""
-        import scriptcad as sc
+        import partscribe as sc
 
         part1 = self.doc.addObject("App::Part", "SubAsm1")
         part1.Placement = App.Placement(App.Vector(50, 0, 0), App.Rotation())
@@ -549,7 +549,7 @@ class TestModelDecompiler(unittest.TestCase):
     def test_pad_directly_on_face_reference_produces_clean_circle(self):
         """Verify Pad referencing a Face directly (no Sketch) decompiles only that Face, not all body wires."""
         import Part
-        import scriptcad as sc
+        import partscribe as sc
 
         body = self.doc.addObject("PartDesign::Body", "Body")
         sk = body.newObject("Sketcher::SketchObject", "Sketch")
@@ -616,7 +616,7 @@ class TestModelDecompiler(unittest.TestCase):
         """Verify sequential PartDesign::Chamfer features keep all chamfered edges."""
         import Part
         import Sketcher
-        import scriptcad as sc
+        import partscribe as sc
 
         body = self.doc.addObject("PartDesign::Body", "Body")
         sk = body.newObject("Sketcher::SketchObject", "Sketch")

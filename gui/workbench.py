@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-# SPDX-FileCopyrightText: 2026 ScriptCAD Team
+# SPDX-FileCopyrightText: 2026 PartScribe Team
 
 """
-ScriptCAD GUI Workbench Module:
+PartScribe GUI Workbench Module:
 Encapsulates native FreeCAD workbench definition, commands, menus, toolbars,
 and dock manager according to FreeCAD GUI standards.
 """
@@ -29,22 +29,22 @@ def get_icon(name: str) -> str:
     return os.path.join(WORKBENCH_DIR, "Resources", "icons", name).replace("\\", "/")
 
 
-ICON_WORKBENCH = get_icon("ScriptCAD_Workbench.svg")
-ICON_RUN = get_icon("ScriptCAD_Run.svg")
-ICON_NEW = get_icon("ScriptCAD_New.svg")
-ICON_OPEN = get_icon("ScriptCAD_Open.svg")
-ICON_SAVE = get_icon("ScriptCAD_Save.svg")
-ICON_TO_BODY = get_icon("ScriptCAD_ToBody.svg")
-ICON_DECOMPILE = get_icon("ScriptCAD_Decompile.svg")
-ICON_EXPORT = get_icon("ScriptCAD_Export.svg")
-ICON_CLEAR = get_icon("ScriptCAD_Clear.svg")
+ICON_WORKBENCH = get_icon("PartScribe_Workbench.svg")
+ICON_RUN = get_icon("PartScribe_Run.svg")
+ICON_NEW = get_icon("PartScribe_New.svg")
+ICON_OPEN = get_icon("PartScribe_Open.svg")
+ICON_SAVE = get_icon("PartScribe_Save.svg")
+ICON_TO_BODY = get_icon("PartScribe_ToBody.svg")
+ICON_DECOMPILE = get_icon("PartScribe_Decompile.svg")
+ICON_EXPORT = get_icon("PartScribe_Export.svg")
+ICON_CLEAR = get_icon("PartScribe_Clear.svg")
 
 # Global dock widget reference and previous workbench tracking
-_scriptcad_dock = None
+_partscribe_dock = None
 _previous_workbench = None
 _wb_tracker_connected = False
 _NON_MODELING_WORKBENCHES = frozenset({
-    "ScriptCADWorkbench",
+    "PartScribeWorkbench",
     "BlendCADWorkbench",
     "StartWorkbench",
     "NoneWorkbench",
@@ -53,7 +53,7 @@ _NON_MODELING_WORKBENCHES = frozenset({
 
 
 def _on_workbench_activated_signal(wb_name: str):
-    """Track the user's most recent modeling workbench so ScriptCAD can open as a side panel."""
+    """Track the user's most recent modeling workbench so PartScribe can open as a side panel."""
     global _previous_workbench
     if wb_name and wb_name not in _NON_MODELING_WORKBENCHES:
         _previous_workbench = wb_name
@@ -80,7 +80,7 @@ def _ensure_workbench_tracker():
 
 
 def _restore_workbench(wb_name: str):
-    """Return to the user's previous modeling workbench while keeping ScriptCAD dock open."""
+    """Return to the user's previous modeling workbench while keeping PartScribe dock open."""
     try:
         if wb_name and hasattr(Gui, "activateWorkbench"):
             Gui.activateWorkbench(wb_name)
@@ -89,43 +89,43 @@ def _restore_workbench(wb_name: str):
 
 
 def get_or_create_dock():
-    """Retrieve or instantiate the ScriptCAD scripting dock widget."""
-    global _scriptcad_dock
+    """Retrieve or instantiate the PartScribe scripting dock widget."""
+    global _partscribe_dock
     import importlib
-    if _scriptcad_dock is None:
+    if _partscribe_dock is None:
         try:
             import gui.editor_dock
             importlib.reload(gui.editor_dock)
         except Exception:
             pass
-    from gui.editor_dock import ScriptCADEditorDock, CustomDockTitleBar
+    from gui.editor_dock import PartScribeEditorDock, CustomDockTitleBar
     from gui.qt_compat import Qt
 
     main_win = Gui.getMainWindow()
     if main_win is None:
         return None
 
-    if _scriptcad_dock is None:
-        _scriptcad_dock = ScriptCADEditorDock(main_win)
-        main_win.addDockWidget(Qt.RightDockWidgetArea, _scriptcad_dock)
+    if _partscribe_dock is None:
+        _partscribe_dock = PartScribeEditorDock(main_win)
+        main_win.addDockWidget(Qt.RightDockWidgetArea, _partscribe_dock)
     else:
         # Refresh title bar to ensure live updates take effect immediately
-        _scriptcad_dock.setTitleBarWidget(CustomDockTitleBar(_scriptcad_dock))
-    return _scriptcad_dock
+        _partscribe_dock.setTitleBarWidget(CustomDockTitleBar(_partscribe_dock))
+    return _partscribe_dock
 
 
 # =============================================================================
 # FreeCAD Native Commands
 # =============================================================================
 
-class ScriptCAD_ToggleEditorCommand:
-    """FreeCAD Command to show/hide the ScriptCAD scripting dock."""
+class PartScribe_ToggleEditorCommand:
+    """FreeCAD Command to show/hide the PartScribe scripting dock."""
 
     def GetResources(self):
         return {
             'Pixmap': ICON_WORKBENCH,
-            'MenuText': translate('ScriptCAD', 'Script Editor'),
-            'ToolTip': translate('ScriptCAD', 'Toggles the interactive ScriptCAD code editor panel')
+            'MenuText': translate('PartScribe', 'Script Editor'),
+            'ToolTip': translate('PartScribe', 'Toggles the interactive PartScribe code editor panel')
         }
 
     def IsActive(self):
@@ -141,14 +141,14 @@ class ScriptCAD_ToggleEditorCommand:
                 dock.raise_()
 
 
-class ScriptCAD_RunCommand:
+class PartScribe_RunCommand:
     """FreeCAD Command to execute the current script in the editor."""
 
     def GetResources(self):
         return {
             'Pixmap': ICON_RUN,
-            'MenuText': translate('ScriptCAD', 'Run Script'),
-            'ToolTip': translate('ScriptCAD', 'Executes the active script (Alt+P)'),
+            'MenuText': translate('PartScribe', 'Run Script'),
+            'ToolTip': translate('PartScribe', 'Executes the active script (Alt+P)'),
             'Accel': 'Alt+P'
         }
 
@@ -165,14 +165,14 @@ class ScriptCAD_RunCommand:
             dock.execute_script()
 
 
-class ScriptCAD_NewCommand:
+class PartScribe_NewCommand:
     """FreeCAD Command to create a new blank script."""
 
     def GetResources(self):
         return {
             'Pixmap': ICON_NEW,
-            'MenuText': translate('ScriptCAD', 'New Script'),
-            'ToolTip': translate('ScriptCAD', 'Creates a new blank script (Ctrl+N)'),
+            'MenuText': translate('PartScribe', 'New Script'),
+            'ToolTip': translate('PartScribe', 'Creates a new blank script (Ctrl+N)'),
             'Accel': 'Ctrl+N'
         }
 
@@ -188,14 +188,14 @@ class ScriptCAD_NewCommand:
             dock.new_script()
 
 
-class ScriptCAD_OpenCommand:
+class PartScribe_OpenCommand:
     """FreeCAD Command to open an existing script file."""
 
     def GetResources(self):
         return {
             'Pixmap': ICON_OPEN,
-            'MenuText': translate('ScriptCAD', 'Open Script...'),
-            'ToolTip': translate('ScriptCAD', 'Opens a Python CAD script from disk (Ctrl+O)'),
+            'MenuText': translate('PartScribe', 'Open Script...'),
+            'ToolTip': translate('PartScribe', 'Opens a Python CAD script from disk (Ctrl+O)'),
             'Accel': 'Ctrl+O'
         }
 
@@ -211,14 +211,14 @@ class ScriptCAD_OpenCommand:
             dock.open_script()
 
 
-class ScriptCAD_SaveCommand:
+class PartScribe_SaveCommand:
     """FreeCAD Command to save current script."""
 
     def GetResources(self):
         return {
             'Pixmap': ICON_SAVE,
-            'MenuText': translate('ScriptCAD', 'Save Script'),
-            'ToolTip': translate('ScriptCAD', 'Saves the active script to disk (Ctrl+S)'),
+            'MenuText': translate('PartScribe', 'Save Script'),
+            'ToolTip': translate('PartScribe', 'Saves the active script to disk (Ctrl+S)'),
             'Accel': 'Ctrl+S'
         }
 
@@ -232,14 +232,14 @@ class ScriptCAD_SaveCommand:
             dock.save_script()
 
 
-class ScriptCAD_SaveAsCommand:
+class PartScribe_SaveAsCommand:
     """FreeCAD Command to save current script to a new file."""
 
     def GetResources(self):
         return {
             'Pixmap': ICON_SAVE,
-            'MenuText': translate('ScriptCAD', 'Save Script As...'),
-            'ToolTip': translate('ScriptCAD', 'Saves the current script under a new filename')
+            'MenuText': translate('PartScribe', 'Save Script As...'),
+            'ToolTip': translate('PartScribe', 'Saves the current script under a new filename')
         }
 
     def IsActive(self):
@@ -252,14 +252,14 @@ class ScriptCAD_SaveAsCommand:
             dock.save_script_as()
 
 
-class ScriptCAD_ToBodyCommand:
+class PartScribe_ToBodyCommand:
     """FreeCAD Command to wrap selected/active Part solid into a PartDesign Body."""
 
     def GetResources(self):
         return {
             'Pixmap': ICON_TO_BODY,
-            'MenuText': translate('ScriptCAD', 'Convert to PartDesign Body'),
-            'ToolTip': translate('ScriptCAD', 'Wraps selected solid into an active PartDesign Body container')
+            'MenuText': translate('PartScribe', 'Convert to PartDesign Body'),
+            'ToolTip': translate('PartScribe', 'Wraps selected solid into an active PartDesign Body container')
         }
 
     def IsActive(self):
@@ -270,18 +270,18 @@ class ScriptCAD_ToBodyCommand:
         if dock is not None:
             dock.convert_selection_to_body()
         else:
-            import scriptcad
-            scriptcad.convert_to_body()
+            import partscribe
+            partscribe.convert_to_body()
 
 
-class ScriptCAD_DecompileCommand:
-    """FreeCAD Command to decompile selected model or active document into procedural ScriptCAD code."""
+class PartScribe_DecompileCommand:
+    """FreeCAD Command to decompile selected model or active document into procedural PartScribe code."""
 
     def GetResources(self):
         return {
             'Pixmap': ICON_DECOMPILE,
-            'MenuText': translate('ScriptCAD', 'Decompile Model to Script'),
-            'ToolTip': translate('ScriptCAD', 'Generates procedural Python code from selected 3D model, or entire model if nothing is selected (Ctrl+Shift+D)'),
+            'MenuText': translate('PartScribe', 'Decompile Model to Script'),
+            'ToolTip': translate('PartScribe', 'Generates procedural Python code from selected 3D model, or entire model if nothing is selected (Ctrl+Shift+D)'),
             'Accel': 'Ctrl+Shift+D'
         }
 
@@ -297,14 +297,14 @@ class ScriptCAD_DecompileCommand:
             dock.decompile_model_to_editor()
 
 
-class ScriptCAD_ExportSTEPCommand:
+class PartScribe_ExportSTEPCommand:
     """FreeCAD Command to export active solid to STEP file."""
 
     def GetResources(self):
         return {
             'Pixmap': ICON_EXPORT,
-            'MenuText': translate('ScriptCAD', 'Export to STEP...'),
-            'ToolTip': translate('ScriptCAD', 'Exports selected or active solid to a STEP CAD file (.step / .stp)')
+            'MenuText': translate('PartScribe', 'Export to STEP...'),
+            'ToolTip': translate('PartScribe', 'Exports selected or active solid to a STEP CAD file (.step / .stp)')
         }
 
     def IsActive(self):
@@ -316,14 +316,14 @@ class ScriptCAD_ExportSTEPCommand:
             dock.export_model("step")
 
 
-class ScriptCAD_ExportSTLCommand:
+class PartScribe_ExportSTLCommand:
     """FreeCAD Command to export active solid to STL mesh."""
 
     def GetResources(self):
         return {
             'Pixmap': ICON_EXPORT,
-            'MenuText': translate('ScriptCAD', 'Export to STL...'),
-            'ToolTip': translate('ScriptCAD', 'Exports selected or active solid to an STL mesh file (.stl)')
+            'MenuText': translate('PartScribe', 'Export to STL...'),
+            'ToolTip': translate('PartScribe', 'Exports selected or active solid to an STL mesh file (.stl)')
         }
 
     def IsActive(self):
@@ -335,14 +335,14 @@ class ScriptCAD_ExportSTLCommand:
             dock.export_model("stl")
 
 
-class ScriptCAD_ExportOBJCommand:
+class PartScribe_ExportOBJCommand:
     """FreeCAD Command to export active solid to OBJ mesh."""
 
     def GetResources(self):
         return {
             'Pixmap': ICON_EXPORT,
-            'MenuText': translate('ScriptCAD', 'Export to OBJ...'),
-            'ToolTip': translate('ScriptCAD', 'Exports selected or active solid to a Wavefront OBJ mesh file (.obj)')
+            'MenuText': translate('PartScribe', 'Export to OBJ...'),
+            'ToolTip': translate('PartScribe', 'Exports selected or active solid to a Wavefront OBJ mesh file (.obj)')
         }
 
     def IsActive(self):
@@ -354,14 +354,14 @@ class ScriptCAD_ExportOBJCommand:
             dock.export_model("obj")
 
 
-class ScriptCAD_ClearDocCommand:
+class PartScribe_ClearDocCommand:
     """FreeCAD Command to clear active document."""
 
     def GetResources(self):
         return {
             'Pixmap': ICON_CLEAR,
-            'MenuText': translate('ScriptCAD', 'Clear Active Document'),
-            'ToolTip': translate('ScriptCAD', 'Removes all objects from the active document')
+            'MenuText': translate('PartScribe', 'Clear Active Document'),
+            'ToolTip': translate('PartScribe', 'Removes all objects from the active document')
         }
 
     def IsActive(self):
@@ -372,7 +372,7 @@ class ScriptCAD_ClearDocCommand:
         if dock is not None:
             dock.clear_document()
         else:
-            from scriptcad import clear_document
+            from partscribe import clear_document
             clear_document()
 
 
@@ -387,23 +387,23 @@ except NameError:
 
 
 ALL_COMMANDS = {
-    'ScriptCAD_ToggleEditor': ScriptCAD_ToggleEditorCommand(),
-    'ScriptCAD_Run': ScriptCAD_RunCommand(),
-    'ScriptCAD_New': ScriptCAD_NewCommand(),
-    'ScriptCAD_Open': ScriptCAD_OpenCommand(),
-    'ScriptCAD_Save': ScriptCAD_SaveCommand(),
-    'ScriptCAD_SaveAs': ScriptCAD_SaveAsCommand(),
-    'ScriptCAD_ToBody': ScriptCAD_ToBodyCommand(),
-    'ScriptCAD_Decompile': ScriptCAD_DecompileCommand(),
-    'ScriptCAD_ExportSTEP': ScriptCAD_ExportSTEPCommand(),
-    'ScriptCAD_ExportSTL': ScriptCAD_ExportSTLCommand(),
-    'ScriptCAD_ExportOBJ': ScriptCAD_ExportOBJCommand(),
-    'ScriptCAD_ClearDoc': ScriptCAD_ClearDocCommand(),
+    'PartScribe_ToggleEditor': PartScribe_ToggleEditorCommand(),
+    'PartScribe_Run': PartScribe_RunCommand(),
+    'PartScribe_New': PartScribe_NewCommand(),
+    'PartScribe_Open': PartScribe_OpenCommand(),
+    'PartScribe_Save': PartScribe_SaveCommand(),
+    'PartScribe_SaveAs': PartScribe_SaveAsCommand(),
+    'PartScribe_ToBody': PartScribe_ToBodyCommand(),
+    'PartScribe_Decompile': PartScribe_DecompileCommand(),
+    'PartScribe_ExportSTEP': PartScribe_ExportSTEPCommand(),
+    'PartScribe_ExportSTL': PartScribe_ExportSTLCommand(),
+    'PartScribe_ExportOBJ': PartScribe_ExportOBJCommand(),
+    'PartScribe_ClearDoc': PartScribe_ClearDocCommand(),
 }
 
 
 def register_all_commands():
-    """Register all ScriptCAD commands with FreeCAD GUI."""
+    """Register all PartScribe commands with FreeCAD GUI."""
     _ensure_workbench_tracker()
     if hasattr(Gui, "addCommand"):
         for cmd_name, cmd_obj in ALL_COMMANDS.items():
@@ -413,17 +413,17 @@ def register_all_commands():
                 pass
 
 
-class ScriptCADWorkbench(_BaseWB):
-    """The native ScriptCAD Workbench for FreeCAD."""
+class PartScribeWorkbench(_BaseWB):
+    """The native PartScribe Workbench for FreeCAD."""
 
-    MenuText = translate("ScriptCAD", "ScriptCAD")
-    ToolTip = translate("ScriptCAD", "Procedural solid modeling & mesh art scripting workbench")
+    MenuText = translate("PartScribe", "PartScribe")
+    ToolTip = translate("PartScribe", "Procedural solid modeling & mesh art scripting workbench")
     Icon = ICON_WORKBENCH
 
     def __init__(self):
         self.__class__.Icon = ICON_WORKBENCH
-        self.__class__.MenuText = translate("ScriptCAD", "ScriptCAD")
-        self.__class__.ToolTip = translate("ScriptCAD", "Procedural solid modeling & mesh art scripting workbench")
+        self.__class__.MenuText = translate("PartScribe", "PartScribe")
+        self.__class__.ToolTip = translate("PartScribe", "Procedural solid modeling & mesh art scripting workbench")
 
     def appendToolbar(self, name: str, cmds: list):
         """FreeCAD GUI provides this at runtime; stub ensures headless safety."""
@@ -441,50 +441,50 @@ class ScriptCADWorkbench(_BaseWB):
         """Construct native FreeCAD toolbars and menus."""
         register_all_commands()
 
-        # 1. ScriptCAD Scripting Toolbar
-        self.appendToolbar("ScriptCAD Scripting", [
-            'ScriptCAD_ToggleEditor',
-            'ScriptCAD_Run'
+        # 1. PartScribe Scripting Toolbar
+        self.appendToolbar("PartScribe Scripting", [
+            'PartScribe_ToggleEditor',
+            'PartScribe_Run'
         ])
 
-        # 2. ScriptCAD File Toolbar
-        self.appendToolbar("ScriptCAD File", [
-            'ScriptCAD_New',
-            'ScriptCAD_Open',
-            'ScriptCAD_Save'
+        # 2. PartScribe File Toolbar
+        self.appendToolbar("PartScribe File", [
+            'PartScribe_New',
+            'PartScribe_Open',
+            'PartScribe_Save'
         ])
 
-        # 3. ScriptCAD Solid & Export Toolbar
-        self.appendToolbar("ScriptCAD Solid & Export", [
-            'ScriptCAD_ToBody',
-            'ScriptCAD_Decompile',
-            'ScriptCAD_ExportSTEP',
-            'ScriptCAD_ExportSTL',
-            'ScriptCAD_ExportOBJ',
-            'ScriptCAD_ClearDoc'
+        # 3. PartScribe Solid & Export Toolbar
+        self.appendToolbar("PartScribe Solid & Export", [
+            'PartScribe_ToBody',
+            'PartScribe_Decompile',
+            'PartScribe_ExportSTEP',
+            'PartScribe_ExportSTL',
+            'PartScribe_ExportOBJ',
+            'PartScribe_ClearDoc'
         ])
 
         # 4. Main Menu Bar entry
-        self.appendMenu("ScriptCAD", [
-            'ScriptCAD_ToggleEditor',
-            'ScriptCAD_Run',
+        self.appendMenu("PartScribe", [
+            'PartScribe_ToggleEditor',
+            'PartScribe_Run',
             'Separator',
-            'ScriptCAD_New',
-            'ScriptCAD_Open',
-            'ScriptCAD_Save',
-            'ScriptCAD_SaveAs',
+            'PartScribe_New',
+            'PartScribe_Open',
+            'PartScribe_Save',
+            'PartScribe_SaveAs',
             'Separator',
-            'ScriptCAD_ToBody',
-            'ScriptCAD_Decompile',
-            'ScriptCAD_ExportSTEP',
-            'ScriptCAD_ExportSTL',
-            'ScriptCAD_ExportOBJ',
+            'PartScribe_ToBody',
+            'PartScribe_Decompile',
+            'PartScribe_ExportSTEP',
+            'PartScribe_ExportSTL',
+            'PartScribe_ExportOBJ',
             'Separator',
-            'ScriptCAD_ClearDoc'
+            'PartScribe_ClearDoc'
         ])
 
     def Activated(self):
-        """Called automatically when switching to ScriptCAD workbench."""
+        """Called automatically when switching to PartScribe workbench."""
         try:
             _ensure_workbench_tracker()
             dock = get_or_create_dock()
@@ -498,19 +498,19 @@ class ScriptCADWorkbench(_BaseWB):
                 target_wb = _previous_workbench
                 QTimer.singleShot(0, lambda: _restore_workbench(target_wb))
         except Exception as e:
-            App.Console.PrintError(f"[ScriptCAD] Error opening dock on activation: {e}\n")
+            App.Console.PrintError(f"[PartScribe] Error opening dock on activation: {e}\n")
 
     def Deactivated(self):
         """Called when user switches away to another workbench."""
         pass
 
     def ContextMenu(self, recipient):
-        self.appendContextMenu("ScriptCAD", [
-            'ScriptCAD_ToggleEditor',
-            'ScriptCAD_Run',
-            'ScriptCAD_ToBody',
-            'ScriptCAD_Decompile',
-            'ScriptCAD_ClearDoc'
+        self.appendContextMenu("PartScribe", [
+            'PartScribe_ToggleEditor',
+            'PartScribe_Run',
+            'PartScribe_ToBody',
+            'PartScribe_Decompile',
+            'PartScribe_ClearDoc'
         ])
 
     def GetClassName(self):
@@ -518,6 +518,6 @@ class ScriptCADWorkbench(_BaseWB):
 
 
 # Backward-compatibility aliases
-BlendCADWorkbench = ScriptCADWorkbench
-BlendCAD_ToggleEditorCommand = ScriptCAD_ToggleEditorCommand
-BlendCAD_ClearDocCommand = ScriptCAD_ClearDocCommand
+BlendCADWorkbench = PartScribeWorkbench
+BlendCAD_ToggleEditorCommand = PartScribe_ToggleEditorCommand
+BlendCAD_ClearDocCommand = PartScribe_ClearDocCommand

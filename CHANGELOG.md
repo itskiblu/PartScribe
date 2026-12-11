@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to **ScriptCAD** will be documented in this file.
+All notable changes to **PartScribe** will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
@@ -8,8 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.0.0] - 2026-10-10
 
 ### Added
-- Native FreeCAD GUI Workbench (`ScriptCADWorkbench`) registered with FreeCAD Addon Manager and GUI workbench switcher.
-- Embedded dockable script editor panel (`ScriptCADEditorDock`) with native FreeCAD `QToolBar` controls.
+- Native FreeCAD GUI Workbench (`PartScribeWorkbench`) registered with FreeCAD Addon Manager and GUI workbench switcher.
+- Embedded dockable script editor panel (`PartScribeEditorDock`) with native FreeCAD `QToolBar` controls.
 - Single high-density, icon-first toolbar following FreeCAD top-bar design guidelines with borderless idle buttons and subtle hover highlights.
 - FreeCAD Tango-style SVG vector icons for all workbench actions (`Resources/icons/`).
 - High-contrast syntax highlighter (`PythonHighlighter`) tailored for 3D CAD modeling with mint primitives, warm gold chained methods, coral strings, and pastel mint numbers.

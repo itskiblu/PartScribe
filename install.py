@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-# SPDX-FileCopyrightText: 2026 ScriptCAD Team
+# SPDX-FileCopyrightText: 2026 PartScribe Team
 
 """
-ScriptCAD Universal Installer:
-Installs or symlinks ScriptCAD into FreeCAD's Mod directory.
+PartScribe Universal Installer:
+Installs or symlinks PartScribe into FreeCAD's Mod directory.
 Supports Windows, Linux, and macOS across FreeCAD 1.1, 1.0, and 0.2x.
 
 Usage:
     python install.py               # Links via Directory Junction / Symlink (default)
     python install.py --copy        # Copies files directly (standalone installation)
-    python install.py --uninstall   # Removes ScriptCAD from FreeCAD Mod folders
+    python install.py --uninstall   # Removes PartScribe from FreeCAD Mod folders
     python install.py --target PATH # Installs into a specific FreeCAD Mod folder
 """
 
@@ -21,7 +21,7 @@ import subprocess
 import sys
 
 PROJECT_DIR = os.path.dirname(os.path.abspath(__file__))
-ADDON_NAME = "ScriptCAD"
+ADDON_NAME = "PartScribe"
 LEGACY_NAME = "BlendCAD"
 
 
@@ -126,7 +126,7 @@ def copy_addon(target_dir: str, source_dir: str) -> bool:
 
 def install(mode: str = "link", custom_target: str = None):
     print("=" * 60)
-    print(f"  ScriptCAD FreeCAD Workbench Installer ({mode.upper()} mode)")
+    print(f"  PartScribe FreeCAD Workbench Installer ({mode.upper()} mode)")
     print("=" * 60)
     print(f"Source Directory: {PROJECT_DIR}\n")
 
@@ -183,9 +183,9 @@ def install(mode: str = "link", custom_target: str = None):
 
     print("-" * 60)
     if installed_count > 0:
-        print("[SUCCESS] ScriptCAD is now installed in FreeCAD!")
+        print("[SUCCESS] PartScribe is now installed in FreeCAD!")
         print("1. Launch FreeCAD.")
-        print("2. Select 'ScriptCAD' from the Workbench dropdown.")
+        print("2. Select 'PartScribe' from the Workbench dropdown.")
         print("3. Enjoy procedural CAD solid modeling & mesh art scripting!")
         return 0
     else:
@@ -195,7 +195,7 @@ def install(mode: str = "link", custom_target: str = None):
 
 def uninstall(custom_target: str = None):
     print("=" * 60)
-    print("  ScriptCAD FreeCAD Workbench Uninstaller")
+    print("  PartScribe FreeCAD Workbench Uninstaller")
     print("=" * 60)
 
     if custom_target:
@@ -213,17 +213,17 @@ def uninstall(custom_target: str = None):
                     removed_count += 1
 
     if removed_count > 0:
-        print(f"\n[SUCCESS] Removed {removed_count} ScriptCAD installation(s).")
+        print(f"\n[SUCCESS] Removed {removed_count} PartScribe installation(s).")
     else:
-        print("\nNo ScriptCAD installations found to remove.")
+        print("\nNo PartScribe installations found to remove.")
     return 0
 
 
 def main():
-    parser = argparse.ArgumentParser(description="ScriptCAD FreeCAD Workbench Installer")
+    parser = argparse.ArgumentParser(description="PartScribe FreeCAD Workbench Installer")
     parser.add_argument("--copy", action="store_true", help="Copy files directly instead of symlinking")
     parser.add_argument("--link", action="store_true", help="Create directory junction / symlink (default)")
-    parser.add_argument("--uninstall", action="store_true", help="Uninstall ScriptCAD from FreeCAD")
+    parser.add_argument("--uninstall", action="store_true", help="Uninstall PartScribe from FreeCAD")
     parser.add_argument("--target", type=str, default=None, help="Custom FreeCAD Mod directory path")
 
     args = parser.parse_args()

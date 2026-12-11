@@ -1,17 +1,17 @@
-# ScriptCAD
+# PartScribe
 
 > Procedural Solid Modeling & Mesh Art Scripting Engine for FreeCAD.
 
-ScriptCAD provides a high-level, fluent Python modeling API built directly on FreeCAD's OpenCASCADE geometric modeling kernel. It replaces verbose FreeCAD Python boilerplate with operator-overloaded CSG, method-chained spatial transforms, algorithmic mesh-to-solid conversion, and 1-line FreeCAD viewport rendering.
+PartScribe provides a high-level, fluent Python modeling API built directly on FreeCAD's OpenCASCADE geometric modeling kernel. It replaces verbose FreeCAD Python boilerplate with operator-overloaded CSG, method-chained spatial transforms, algorithmic mesh-to-solid conversion, and 1-line FreeCAD viewport rendering.
 
 ## Quick Reference for LLMs / AI Agents
 
-When generating Python scripts for ScriptCAD, follow these mandatory rules:
+When generating Python scripts for PartScribe, follow these mandatory rules:
 
 ### 1. Header & Import
-Always import ScriptCAD at the top:
+Always import PartScribe at the top:
 ```python
-from scriptcad import *
+from partscribe import *
 ```
 Standard libraries like `math` can be imported as needed.
 
@@ -52,10 +52,10 @@ Never construct `App.Placement` or mutate FreeCAD properties directly. Chain tra
 - ❌ Do NOT call `Part.show()` — use `shape.show("Name")`.
 
 ### 7. Dual Engine: Native OpenSCAD Support
-ScriptCAD also natively runs and transpiles standard OpenSCAD scripts (`.scad`). You may generate either:
-- **ScriptCAD Python** (fluent Pythonic API below, recommended), OR
+PartScribe also natively runs and transpiles standard OpenSCAD scripts (`.scad`). You may generate either:
+- **PartScribe Python** (fluent Pythonic API below, recommended), OR
 - **Standard OpenSCAD** (`difference() { cube([w,d,h], center=true); ... }`).
-ScriptCAD automatically detects OpenSCAD scripts and executes or converts them into watertight FreeCAD solids without requiring external binaries.
+PartScribe automatically detects OpenSCAD scripts and executes or converts them into watertight FreeCAD solids without requiring external binaries.
 
 ---
 
@@ -113,7 +113,7 @@ Algorithmic surface generator with 1-click watertight B-Rep CAD solid conversion
 
 ### Example 1: Parametric CSG Bracket
 ```python
-from scriptcad import *
+from partscribe import *
 
 # 1. Base block with rounded corners
 body = Box(length=60, width=40, height=14, center=True).fillet(2.0)
@@ -134,7 +134,7 @@ result.color(0.2, 0.6, 0.9).show("ParametricBracket")
 
 ### Example 2: Radial Array Turbofan Rotor
 ```python
-from scriptcad import *
+from partscribe import *
 
 # 1. Central shaft hub
 hub = Cylinder(r=14, h=25, center=True)
@@ -152,7 +152,7 @@ assembly.color(0.85, 0.85, 0.9).show("TurbofanRotor")
 
 ### Example 3: Shelled Enclosure with Screw Bosses
 ```python
-from scriptcad import *
+from partscribe import *
 
 # 1. Solid outer box with rounded corners
 outer = Box(length=80, width=50, height=25, center=True).fillet(3.0)
@@ -172,7 +172,7 @@ case.color(0.3, 0.35, 0.4).show("ElectronicsEnclosure")
 
 ### Example 4: Swept Curved Pipe & Mounting Flange
 ```python
-from scriptcad import *
+from partscribe import *
 
 # 1. 3D B-Spline guide curve
 path = Spline([(0, 0, 0), (0, 0, 30), (20, 0, 50), (60, 20, 60)])
@@ -192,7 +192,7 @@ for a in [0, 90, 180, 270]:
 
 ### Example 5: Algorithmic Wave Heightfield Solid
 ```python
-from scriptcad import *
+from partscribe import *
 
 # 1. Generate procedural mathematical wave surface
 mesh = MeshArt.ripple_plane(size=60.0, resolution=25, wave_height=4.0)

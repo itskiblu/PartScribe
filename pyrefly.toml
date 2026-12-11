@@ -1,4 +1,4 @@
-# Pyrefly configuration for FreeCAD ScriptCAD workbench
+# Pyrefly configuration for FreeCAD PartScribe workbench
 # FreeCAD C++ and Qt modules are provided dynamically at runtime by FreeCAD.
 python-interpreter-path = "C:/Program Files/FreeCAD 1.1/bin/python.exe"
 ignore-missing-imports = [
@@ -22,7 +22,7 @@ ignore-missing-imports = [
 
 search-path = [
     ".",
-    "scriptcad",
+    "partscribe",
     "blendcad",
     "gui",
     "C:/Program Files/FreeCAD 1.1/bin",

@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-# SPDX-FileCopyrightText: 2026 ScriptCAD Team
+# SPDX-FileCopyrightText: 2026 PartScribe Team
 
 """
-ScriptCAD OpenSCAD Engine & Transpiler:
+PartScribe OpenSCAD Engine & Transpiler:
 Provides native OpenSCAD script execution, automatic syntax detection,
 and 1-click transpilation of OpenSCAD (.scad) code into clean, idiomatic
-procedural ScriptCAD Python scripts.
+procedural PartScribe Python scripts.
 Zero external dependencies required (pure Python parser & AST evaluator).
 """
 
@@ -532,9 +532,9 @@ class CodeGenerator:
 
     def transpile(self, ast_nodes: List[ASTNode], model_name: str = "OpenSCAD_Model") -> str:
         self.lines = [
-            "# Transpiled from OpenSCAD to ScriptCAD Python",
+            "# Transpiled from OpenSCAD to PartScribe Python",
             "import math",
-            "from scriptcad import *",
+            "from partscribe import *",
             ""
         ]
 
@@ -853,8 +853,8 @@ def is_openscad_code(source: str) -> bool:
     if not clean:
         return False
 
-    # If it contains explicit Python imports for scriptcad, it's Python
-    if "from scriptcad import" in clean or "import scriptcad" in clean:
+    # If it contains explicit Python imports for partscribe, it's Python
+    if "from partscribe import" in clean or "import partscribe" in clean:
         return False
 
     # Fast heuristic check for typical OpenSCAD indicators
@@ -896,7 +896,7 @@ def is_openscad_code(source: str) -> bool:
 
 def transpile_openscad(source: str, model_name: str = "OpenSCAD_Model") -> str:
     """
-    Transpile an OpenSCAD code string into clean ScriptCAD Python code.
+    Transpile an OpenSCAD code string into clean PartScribe Python code.
     """
     tokens = tokenize(source)
     parser = OpenSCADParser(tokens)
@@ -924,9 +924,9 @@ def run_openscad(source_or_path: str, doc=None, model_name: str = "OpenSCAD_Mode
         "math": math
     }
 
-    import scriptcad
-    for attr in scriptcad.__all__:
-        scope[attr] = getattr(scriptcad, attr)
+    import partscribe
+    for attr in partscribe.__all__:
+        scope[attr] = getattr(partscribe, attr)
 
     exec(py_code, scope)
     return scope.get("result", None)

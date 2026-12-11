@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-# SPDX-FileCopyrightText: 2026 ScriptCAD Team
+# SPDX-FileCopyrightText: 2026 PartScribe Team
 
 """
-ScriptCAD Installation & Linker (Backward-compatibility wrapper).
+PartScribe Installation & Linker (Backward-compatibility wrapper).
 Delegates to universal installer `install.py --link`.
 """
 

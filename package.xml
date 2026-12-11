@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="UTF-8" standalone="no" ?>
 <package format="1" xmlns="https://wiki.freecad.org/Package_Metadata">
-  <name>ScriptCAD</name>
+  <name>PartScribe</name>
   <description>Procedural CAD solid modeling and 3D mesh art scripting workbench with an integrated live code editor for FreeCAD.</description>
   <version>1.0.0</version>
   <date>2026-10-11</date>
-  <maintainer email="itskiblu@users.noreply.github.com">ScriptCAD Team</maintainer>
-  <author email="itskiblu@users.noreply.github.com">ScriptCAD Team</author>
+  <maintainer email="itskiblu@users.noreply.github.com">PartScribe Team</maintainer>
+  <author email="itskiblu@users.noreply.github.com">PartScribe Team</author>
   <license file="LICENSE">LGPL-2.1-or-later</license>
-  <url type="repository" branch="main">https://github.com/itskiblu/ScriptCAD</url>
-  <url type="readme">https://raw.githubusercontent.com/itskiblu/ScriptCAD/main/README.md</url>
-  <url type="bugtracker">https://github.com/itskiblu/ScriptCAD/issues</url>
-  <url type="documentation">https://github.com/itskiblu/ScriptCAD/blob/main/CHANGELOG.md</url>
+  <url type="repository" branch="main">https://github.com/itskiblu/PartScribe</url>
+  <url type="readme">https://raw.githubusercontent.com/itskiblu/PartScribe/main/README.md</url>
+  <url type="bugtracker">https://github.com/itskiblu/PartScribe/issues</url>
+  <url type="documentation">https://github.com/itskiblu/PartScribe/blob/main/CHANGELOG.md</url>
   <url type="discussion">https://forum.freecad.org/</url>
-  <icon>Resources/icons/ScriptCAD_Workbench.svg</icon>
+  <icon>Resources/icons/PartScribe_Workbench.svg</icon>
   <freecadmin>0.20.0</freecadmin>
   <pythonmin>3.8</pythonmin>
   <tag>workbench</tag>
@@ -26,11 +26,11 @@
   <tag>code-editor</tag>
   <content>
     <workbench>
-      <name>ScriptCAD</name>
-      <classname>ScriptCADWorkbench</classname>
+      <name>PartScribe</name>
+      <classname>PartScribeWorkbench</classname>
       <description>Procedural Python CAD scripting workspace with live sync</description>
       <subdirectory>./</subdirectory>
-      <icon>Resources/icons/ScriptCAD_Workbench.svg</icon>
+      <icon>Resources/icons/PartScribe_Workbench.svg</icon>
     </workbench>
   </content>
 </package>

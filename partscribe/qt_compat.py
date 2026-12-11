@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-# SPDX-FileCopyrightText: 2026 ScriptCAD Team
+# SPDX-FileCopyrightText: 2026 PartScribe Team
 
 """
-Cross-version PySide compatibility layer for ScriptCAD.
+Cross-version PySide compatibility layer for PartScribe.
 Supports PySide6 (FreeCAD 1.0+) and PySide2 (FreeCAD 0.20/0.21).
 """
 

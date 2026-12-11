@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-# SPDX-FileCopyrightText: 2026 ScriptCAD Team
+# SPDX-FileCopyrightText: 2026 PartScribe Team
 
 """
-ScriptCAD Distribution & Packaging Tool:
+PartScribe Distribution & Packaging Tool:
 Validates package metadata and builds a production-ready FreeCAD addon ZIP archive.
 
 Usage:
-    python package.py           # Validates and builds dist/ScriptCAD-v<version>.zip
+    python package.py           # Validates and builds dist/PartScribe-v<version>.zip
     python package.py --verify  # Validates package.xml without building archive
 """
 
@@ -35,7 +35,7 @@ INCLUDE_ITEMS = [
     "install.py",
     "Resources",
     "gui",
-    "scriptcad",
+    "partscribe",
     "blendcad",
 ]
 
@@ -121,8 +121,8 @@ def validate_metadata() -> dict:
         raise ValueError("Missing <workbench> element inside <content>")
 
     classname = find_text(wb_elem, "classname")
-    if classname != "ScriptCADWorkbench":
-        raise ValueError(f"Workbench <classname> must be 'ScriptCADWorkbench', got '{classname}'")
+    if classname != "PartScribeWorkbench":
+        raise ValueError(f"Workbench <classname> must be 'PartScribeWorkbench', got '{classname}'")
 
     # Check icon files
     for icon_ref in [icon_text, find_text(wb_elem, "icon")]:
@@ -200,7 +200,7 @@ def build_package(metadata: dict) -> str:
         for full_p, arc_name in files_to_pack:
             zf.write(full_p, arc_name)
 
-    # Also generate a generic ScriptCAD.zip for easy rolling links
+    # Also generate a generic PartScribe.zip for easy rolling links
     generic_zip_path = os.path.join(DIST_DIR, f"{name}.zip")
     with zipfile.ZipFile(generic_zip_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
         for full_p, arc_name in files_to_pack:
@@ -229,7 +229,7 @@ def build_package(metadata: dict) -> str:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="ScriptCAD Packaging & Distribution Tool")
+    parser = argparse.ArgumentParser(description="PartScribe Packaging & Distribution Tool")
     parser.add_argument("--verify", action="store_true", help="Verify package.xml metadata only")
     args = parser.parse_args()
 

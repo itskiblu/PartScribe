@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-# SPDX-FileCopyrightText: 2026 ScriptCAD Team
+# SPDX-FileCopyrightText: 2026 PartScribe Team
 
 """
-ScriptCAD Model Decompiler Engine:
+PartScribe Model Decompiler Engine:
 Reverse-engineers manual FreeCAD 3D models, Part primitives, CSG booleans,
-PartDesign feature trees, and sketches into clean, readable, procedural ScriptCAD code.
+PartDesign feature trees, and sketches into clean, readable, procedural PartScribe code.
 """
 
 import math
@@ -98,7 +98,7 @@ def fold_chained_transforms(expr: str) -> str:
 
 class ModelDecompiler:
     """
-    Decompiles FreeCAD Document Objects into human-readable procedural ScriptCAD scripts.
+    Decompiles FreeCAD Document Objects into human-readable procedural PartScribe scripts.
     Supports:
     - CSG Primitives: Box, Cylinder, Sphere, Cone, Torus, Wedge, Plane, Circle
     - CSG Booleans: Cut (a - b), Fuse (a + b), Common (a & b), Compound
@@ -239,7 +239,7 @@ class ModelDecompiler:
             return format_num(default)
 
     def _decompile_wire_expr(self, wire, inv_place) -> Optional[str]:
-        """Decompile a single closed 2D wire into a ScriptCAD 2D expression."""
+        """Decompile a single closed 2D wire into a PartScribe 2D expression."""
         edges = getattr(wire, "Edges", [])
         if not edges:
             return None
@@ -605,7 +605,7 @@ class ModelDecompiler:
     def find_matching_edge_indices(self, sim_shape, fc_base_obj, sub_names: List[str]) -> List[int]:
         """
         Match FreeCAD edges (from feat.Base) to the corresponding edge indices
-        in the active simulated ScriptCAD ShapeWrapper or Part.Shape.
+        in the active simulated PartScribe ShapeWrapper or Part.Shape.
         """
         if sim_shape is None:
             return []
@@ -825,10 +825,10 @@ class ModelDecompiler:
         # Simulated shape execution environment for geometric edge matching
         sim_env: Dict[str, Any] = {}
         try:
-            import scriptcad
-            for name in dir(scriptcad):
+            import partscribe
+            for name in dir(partscribe):
                 if not name.startswith("_"):
-                    sim_env[name] = getattr(scriptcad, name)
+                    sim_env[name] = getattr(partscribe, name)
         except Exception:
             pass
 
@@ -875,7 +875,7 @@ class ModelDecompiler:
             self.lines.append(f"{model_var} = {base_expr}")
             sim_body = eval_sim(base_expr)
         else:
-            src_json = getattr(base_feat, "ScriptCAD_Source", "") or getattr(body, "ScriptCAD_Source", "")
+            src_json = getattr(base_feat, "PartScribe_Source", "") or getattr(body, "PartScribe_Source", "")
             replayed = False
             if src_json and base_type in ("Part::Feature", "PartDesign::Feature", "PartDesign::FeatureBase"):
                 try:
@@ -1806,7 +1806,7 @@ class ModelDecompiler:
             out.append(f"Procedural CAD Model: {model_titles}")
             out.append(f"Generated from {scope_desc}.")
             out.append('"""\n')
-            out.append("from scriptcad import *")
+            out.append("from partscribe import *")
             out.append("")
 
         # Insert extracted parametric variables if any
@@ -1910,7 +1910,7 @@ def get_document_models(doc=None) -> List[Any]:
 
 def decompile(obj_or_list=None, doc=None, whole_model: bool = False) -> str:
     """
-    Decompile a FreeCAD model object, selection, or document into ScriptCAD code.
+    Decompile a FreeCAD model object, selection, or document into PartScribe code.
     If obj_or_list is None (or empty list) or whole_model is True, automatically
     decompiles the entire model.
     """

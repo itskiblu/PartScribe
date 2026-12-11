@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-# SPDX-FileCopyrightText: 2026 ScriptCAD Team
+# SPDX-FileCopyrightText: 2026 PartScribe Team
 
 """
-ScriptCAD Test Runner:
-Discovers and executes all unit tests for ScriptCAD.
+PartScribe Test Runner:
+Discovers and executes all unit tests for PartScribe.
 """
 
 import os

@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-# SPDX-FileCopyrightText: 2026 ScriptCAD Team
+# SPDX-FileCopyrightText: 2026 PartScribe Team
 
 """
-ScriptCAD Syntax Highlighter:
+PartScribe Syntax Highlighter:
 Modern, balanced Python syntax highlighting for FreeCAD.
 Provides high-contrast, visually pleasing highlighting for CAD scripts,
 featuring distinct colors for CAD primitives, chained methods, keywords,
@@ -112,7 +112,7 @@ class PythonHighlighter(QSyntaxHighlighter):
         for b in builtins:
             add_rule(r"\b" + b + r"\b", builtin_fmt)
 
-        # 6. ScriptCAD & OpenSCAD Primitives & Transforms (Mint Turquoise)
+        # 6. PartScribe & OpenSCAD Primitives & Transforms (Mint Turquoise)
         cad_fmt = QTextCharFormat()
         cad_fmt.setForeground(c_cad)
         cad_fmt.setFontWeight(QFont.Bold)

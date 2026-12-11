@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-# SPDX-FileCopyrightText: 2026 ScriptCAD Team
+# SPDX-FileCopyrightText: 2026 PartScribe Team
 
 """
 Unit tests for FreeCAD package.xml metadata compliance.
@@ -41,7 +41,7 @@ class TestPackageMetadata(unittest.TestCase):
 
     def test_name_and_version(self):
         name = self._find_text("name")
-        self.assertEqual(name, "ScriptCAD")
+        self.assertEqual(name, "PartScribe")
 
         version = self._find_text("version")
         self.assertTrue(bool(re.match(r"^\d+\.\d+\.\d+", version)), f"Invalid SemVer: {version}")
@@ -97,7 +97,7 @@ class TestPackageMetadata(unittest.TestCase):
         for c in wb:
             if c.tag.split("}")[-1] == "classname":
                 classname = c.text.strip()
-        self.assertEqual(classname, "ScriptCADWorkbench")
+        self.assertEqual(classname, "PartScribeWorkbench")
 
     def test_icons_exist_and_are_valid_svg(self):
         icon_path_rel = self._find_text("icon")

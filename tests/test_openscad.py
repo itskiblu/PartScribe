@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-# SPDX-FileCopyrightText: 2026 ScriptCAD Team
+# SPDX-FileCopyrightText: 2026 PartScribe Team
 
 """
-Unit tests for ScriptCAD OpenSCAD engine, tokenizer, parser, and transpiler.
+Unit tests for PartScribe OpenSCAD engine, tokenizer, parser, and transpiler.
 """
 
 import math
@@ -14,8 +14,8 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if REPO_ROOT not in sys.path:
     sys.path.insert(0, REPO_ROOT)
 
-import scriptcad as sc
-from scriptcad.openscad import (
+import partscribe as sc
+from partscribe.openscad import (
     is_openscad_code,
     transpile_openscad,
     run_openscad,
@@ -38,7 +38,7 @@ class TestOpenSCADEngine(unittest.TestCase):
         self.assertTrue(is_openscad_code(scad_3))
 
         # Python snippets
-        py_1 = "from scriptcad import *\nbox = Box(10, 10, 10)\nbox.show('M')"
+        py_1 = "from partscribe import *\nbox = Box(10, 10, 10)\nbox.show('M')"
         py_2 = "import math\nx = 20\ny = math.sin(x)"
 
         self.assertFalse(is_openscad_code(py_1))

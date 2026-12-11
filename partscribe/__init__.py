@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-# SPDX-FileCopyrightText: 2026 ScriptCAD Team
+# SPDX-FileCopyrightText: 2026 PartScribe Team
 
 """
-ScriptCAD: Procedural Solid Modeling & Mesh Art Scripting Engine for FreeCAD.
+PartScribe: Procedural Solid Modeling & Mesh Art Scripting Engine for FreeCAD.
 """
 
 import math
@@ -62,7 +62,7 @@ def clear_document(doc=None):
     doc.recompute()
 
 
-def active_document(name: str = "ScriptCAD_Project"):
+def active_document(name: str = "PartScribe_Project"):
     """Get or create the active FreeCAD document."""
     if App is None:
         return None

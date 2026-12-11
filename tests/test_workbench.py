@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-# SPDX-FileCopyrightText: 2026 ScriptCAD Team
+# SPDX-FileCopyrightText: 2026 PartScribe Team
 
 """
 Unit tests for FreeCAD GUI Workbench and Command registration.
@@ -23,8 +23,8 @@ class TestWorkbenchRegistration(unittest.TestCase):
 
     def test_init_gui_module_and_workbench_class(self):
         import InitGui
-        self.assertTrue(hasattr(InitGui, "ScriptCADWorkbench"))
-        wb_cls = getattr(InitGui, "ScriptCADWorkbench")
+        self.assertTrue(hasattr(InitGui, "PartScribeWorkbench"))
+        wb_cls = getattr(InitGui, "PartScribeWorkbench")
         self.assertTrue(hasattr(wb_cls, "Icon"))
         self.assertTrue(hasattr(wb_cls, "MenuText"))
         self.assertTrue(hasattr(wb_cls, "ToolTip"))
@@ -49,7 +49,7 @@ class TestWorkbenchRegistration(unittest.TestCase):
         wb._previous_workbench = None
         wb._on_workbench_activated_signal("PartDesignWorkbench")
         self.assertEqual(wb._previous_workbench, "PartDesignWorkbench")
-        wb._on_workbench_activated_signal("ScriptCADWorkbench")
+        wb._on_workbench_activated_signal("PartScribeWorkbench")
         self.assertEqual(wb._previous_workbench, "PartDesignWorkbench")
         wb._on_workbench_activated_signal("StartWorkbench")
         self.assertEqual(wb._previous_workbench, "PartDesignWorkbench")
@@ -86,8 +86,8 @@ class TestLiveModelUpdates(unittest.TestCase):
         self.qt_app = inst or self.QApplication([])
         self.doc = self.App.newDocument("TestLiveSyncDoc")
         self.App.setActiveDocument(self.doc.Name)
-        from gui.editor_dock import ScriptCADEditorDock
-        self.dock = ScriptCADEditorDock()
+        from gui.editor_dock import PartScribeEditorDock
+        self.dock = PartScribeEditorDock()
 
     def tearDown(self):
         if hasattr(self, "dock") and self.dock is not None:
@@ -147,7 +147,7 @@ class TestLiveModelUpdates(unittest.TestCase):
         self.dock.on_workbench_activated()
 
         # Simulate user manually editing the script
-        custom_code = "from scriptcad import *\nBox(99, 99, 99).show('Custom')\n"
+        custom_code = "from partscribe import *\nBox(99, 99, 99).show('Custom')\n"
         self.dock.editor.setPlainText(custom_code)
         self.assertTrue(self.dock.is_modified)
 
@@ -189,7 +189,7 @@ class TestLiveModelUpdates(unittest.TestCase):
         self.dock.show()
         self.dock.on_workbench_activated()
 
-        custom_doc1_code = "from scriptcad import *\nBox(11, 11, 11).show('Doc1Custom')\n"
+        custom_doc1_code = "from partscribe import *\nBox(11, 11, 11).show('Doc1Custom')\n"
         self.dock.editor.setPlainText(custom_doc1_code)
         self.assertTrue(self.dock.is_modified)
 
@@ -225,7 +225,7 @@ class TestLiveModelUpdates(unittest.TestCase):
     def test_resumes_live_updates_after_paste_and_run(self):
         self.dock.show()
         self.dock.btn_body.setChecked(False)
-        self.dock.editor.setPlainText('from scriptcad import *\nBox(10, 20, 30).show("PastedBox")\n')
+        self.dock.editor.setPlainText('from partscribe import *\nBox(10, 20, 30).show("PastedBox")\n')
         self.assertTrue(self.dock.is_modified)
 
         self.dock.execute_script()
@@ -245,7 +245,7 @@ class TestLiveModelUpdates(unittest.TestCase):
         self.dock.show()
         self.dock.btn_body.setChecked(True)
         script = (
-            "from scriptcad import *\n"
+            "from partscribe import *\n"
             "body = Rectangle(width=60.0, height=60.0, center=True).extrude(8.0)\n"
             "body -= Cylinder(radius=10.0, height=12.0).at(0.0, 0.0, -2.0)\n"
             "body = body.fillet(radius=5.0, edge_indices=[0, 1, 4, 7])\n"

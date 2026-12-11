@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-# SPDX-FileCopyrightText: 2026 ScriptCAD Team
+# SPDX-FileCopyrightText: 2026 PartScribe Team
 
 """
-ScriptCAD High-Level Primitives:
+PartScribe High-Level Primitives:
 Clean, parametric CAD solid constructors, 2D profiles, curves, sweeps,
 helices, and 3D text for procedural creation.
 """
@@ -391,12 +391,12 @@ def Text(text: str = "CAD",
                 break
 
     if font_file is None:
-        print("[ScriptCAD Warning] No system TTF font found for 3D Text.")
+        print("[PartScribe Warning] No system TTF font found for 3D Text.")
         return ShapeWrapper()
 
     try:
         import Draft
-        doc = App.ActiveDocument or App.newDocument("ScriptCAD_Temp")
+        doc = App.ActiveDocument or App.newDocument("PartScribe_Temp")
         ss = Draft.make_shapestring(text, font_file, size, 0.0)
         doc.recompute()
         shape = ss.Shape.copy()
@@ -417,7 +417,7 @@ def Text(text: str = "CAD",
 
         return wrapper
     except Exception as e:
-        print(f"[ScriptCAD Warning] 3D Text generation failed: {e}")
+        print(f"[PartScribe Warning] 3D Text generation failed: {e}")
         return ShapeWrapper()
 
 
@@ -493,7 +493,7 @@ def Sweep(profile: ShapeWrapper,
         pipe_solid = spine_shape.makePipeShell([prof_wire], solid, frenet)
         return ShapeWrapper(pipe_solid)
     except Exception as e:
-        print(f"[ScriptCAD Warning] Sweep failed: {e}")
+        print(f"[PartScribe Warning] Sweep failed: {e}")
         return ShapeWrapper()
 
 

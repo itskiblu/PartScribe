@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-# SPDX-FileCopyrightText: 2026 ScriptCAD Team
+# SPDX-FileCopyrightText: 2026 PartScribe Team
 
 """
-ScriptCAD Mesh Art Engine:
+PartScribe Mesh Art Engine:
 Procedural 3D mesh generation, mathematical surfaces, noise displacement,
 solidification into watertight CAD solids, and mesh import/export.
 """
@@ -348,10 +348,10 @@ class MeshArt:
         try:
             os.makedirs(os.path.dirname(os.path.abspath(filepath)), exist_ok=True)
             fc_mesh.write(filepath)
-            print(f"[ScriptCAD] Exported mesh to STL: {filepath}")
+            print(f"[PartScribe] Exported mesh to STL: {filepath}")
             return True
         except Exception as e:
-            print(f"[ScriptCAD Error] Mesh STL export failed: {e}")
+            print(f"[PartScribe Error] Mesh STL export failed: {e}")
             return False
 
     def export_obj(self, filepath: str) -> bool:
@@ -362,10 +362,10 @@ class MeshArt:
         try:
             os.makedirs(os.path.dirname(os.path.abspath(filepath)), exist_ok=True)
             fc_mesh.write(filepath)
-            print(f"[ScriptCAD] Exported mesh to OBJ: {filepath}")
+            print(f"[PartScribe] Exported mesh to OBJ: {filepath}")
             return True
         except Exception as e:
-            print(f"[ScriptCAD Error] Mesh OBJ export failed: {e}")
+            print(f"[PartScribe Error] Mesh OBJ export failed: {e}")
             return False
 
     @classmethod
@@ -379,7 +379,7 @@ class MeshArt:
             facets = [list(f.PointIndices) for f in m.Facets]
             return cls(verts, facets)
         except Exception as e:
-            print(f"[ScriptCAD Error] Could not load STL '{filepath}': {e}")
+            print(f"[PartScribe Error] Could not load STL '{filepath}': {e}")
             return cls()
 
     # =========================================================================
@@ -399,7 +399,7 @@ class MeshArt:
             return None
 
         if doc is None:
-            doc = App.ActiveDocument or App.newDocument("ScriptCAD_Model")
+            doc = App.ActiveDocument or App.newDocument("PartScribe_Model")
 
         if as_solid:
             cad_solid = self.to_solid(make_solid=False)
