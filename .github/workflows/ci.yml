@@ -9,7 +9,8 @@ on:
 jobs:
   test:
     name: Validate & Test
-    runs-on: ubuntu-latest
+    # ubuntu-24.04 supports Python 3.8–3.13 (ubuntu-latest / 26.04 dropped 3.8 and 3.9)
+    runs-on: ubuntu-24.04
     strategy:
       matrix:
         python-version: ["3.8", "3.9", "3.10", "3.11", "3.12", "3.13"]
