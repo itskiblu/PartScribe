@@ -53,7 +53,7 @@ FreeCAD 1.0 and 1.1 use the new [FreeCAD/Addons](https://github.com/FreeCAD/Addo
    - **Repository:** https://github.com/itskiblu/PartScribe
    - **License:** LGPL-2.1-or-later
    - **Maintainer:** PartScribe Team
-   - **FreeCAD Compatibility:** FreeCAD 0.20, 0.21, 1.0, 1.1+
+   - **FreeCAD Compatibility:** FreeCAD 0.20, 0.21, 1.0, 1.1, 26.3+
    - **Python Compatibility:** Python 3.8+
    - `package.xml` has been validated against AddonManager metadata specifications.
    ```

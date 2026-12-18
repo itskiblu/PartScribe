@@ -1,7 +1,7 @@
 # PartScribe: Procedural Solid Modeling & Mesh Art Scripting Workbench for FreeCAD
 
 [![License: LGPL v2.1](https://img.shields.io/badge/License-LGPL%20v2.1-blue.svg)](LICENSE)
-[![FreeCAD](https://img.shields.io/badge/FreeCAD-0.20%20--%201.1%2B-orange.svg)](https://www.freecad.org)
+[![FreeCAD](https://img.shields.io/badge/FreeCAD-0.20%20--%2026.3%2B-orange.svg)](https://www.freecad.org)
 [![Python](https://img.shields.io/badge/Python-3.8%2B-blue.svg)](https://www.python.org)
 
 **PartScribe** brings an intuitive, procedural scripting workflow and embedded live-code workspace directly into FreeCAD's precision solid-modeling CAD environment.
@@ -10,12 +10,14 @@
 
 ## Highlights
 
-- **Native FreeCAD UI & Theming**: Conforms directly to FreeCAD 1.1 UI standards, adapting seamlessly to FreeCAD Dark, Light, and Classic themes.
+- **Native FreeCAD UI & Theming**: Conforms to modern FreeCAD UI standards, adapting seamlessly to FreeCAD Dark, Light, and Classic themes.
 - **Top-Bar Aligned Single-Row Toolbar**: High-density, icon-first toolbar ordered from most-used to least-used actions with borderless idle buttons and subtle hover states.
 - **Embedded Scripting Workspace**: A dockable code editor inside FreeCAD with high-contrast line numbers, active line highlighting, cursor coordinates, and theme-adaptive Python syntax highlighting.
 - **⚡ Live Sync Mode**: Tweak dimensions or formulas in code and see your CAD model update automatically as you type.
 - **Fast Run Shortcuts**: Execute scripts anytime with **`Alt+P`** or **`Ctrl+Enter`**.
-- **Collapsible Console Drawer**: Clean bottom drawer maximized for vertical screen real estate, auto-expanding if errors or exceptions occur (`Ctrl+` ` / `F8`).
+- **Collapsible Console Drawer**: Clean bottom drawer maximized for vertical screen real estate, auto-expanding if errors or exceptions occur (``Ctrl+` `` / `F8`).
+- **3D Selection-to-Code Highlighting**: Click a shape, face, or edge in the 3D viewport to highlight the corresponding script line and parameter spans in the editor.
+- **Project Script Persistence**: Scripts are saved alongside your `.FCStd` FreeCAD documents and automatically restored when reopened.
 - **FreeCAD Native Tango Icons**: Uses FreeCAD's native Qt resource icons (`:/icons/`) with standalone vector SVG fallbacks.
 - **1-Click Multi-Format Export**: Export your generated model directly to **STEP** (`.step`), **STL** (`.stl`), or **OBJ** (`.obj`).
 - **🔄 3D Model Decompiler & Script Generator**: 1-click reverse-engineering (**`Ctrl+Shift+D`**) of manual FreeCAD models, CSG primitives, boolean trees, and PartDesign bodies into clean, editable, procedural Python scripts.
@@ -41,35 +43,16 @@
 
 ## Prerequisites & Compatibility
 
-- **FreeCAD**: Version 0.20, 0.21, 1.0, 1.1, or later.
+- **FreeCAD**: Version 0.20, 0.21, 1.0, 1.1, 26.3, or later.
 - **Python**: Python 3.8 or newer (bundled with FreeCAD).
 - **GUI Framework**: PySide2 (Qt5) or PySide6 (Qt6) (bundled with FreeCAD).
-- **External Dependencies**: None. Uses only standard FreeCAD libraries and Python standard modules (`math`, `re`, `time`, `io`).
+- **External Dependencies**: None. Uses only FreeCAD's bundled libraries and the Python standard library.
 
 ---
 
 ## Installation
 
-### Method 1: FreeCAD Addon Manager (Recommended)
-
-#### Option A: Direct Search (When listed in Addon Index)
-1. Open FreeCAD.
-2. Navigate to **Tools → Addon Manager**.
-3. Select the **Workbenches** tab.
-4. Search for **PartScribe** and click **Install**.
-5. Restart FreeCAD when prompted.
-
-#### Option B: Add Custom Repository (Available immediately)
-1. Open FreeCAD.
-2. Open **Tools → Addon Manager**.
-3. Click the **Configure... (Gear ⚙ icon)** at the bottom.
-4. Under **Custom repositories**, click **+ Add repository**.
-5. Enter `https://github.com/itskiblu/PartScribe` and branch `main`.
-6. Click **Save**, search for **PartScribe**, and click **Install**!
-
----
-
-### Method 2: Universal 1-Click Installer (`install.py`)
+### Method 1: Universal 1-Click Installer (`install.py`) (Recommended)
 Clone or download this repository, open a terminal in the folder, and run:
 
 ```bash
@@ -80,39 +63,39 @@ python install.py
 python install.py --copy
 ```
 
-`install.py` auto-detects FreeCAD 1.1, 1.0, and 0.2x directories on Windows, Linux, and macOS. To uninstall at any time:
+`install.py` auto-detects FreeCAD 26.x, 1.1, 1.0, and 0.2x directories on Windows, Linux, and macOS. To uninstall at any time:
 ```bash
 python install.py --uninstall
 ```
 
 ---
 
-### Method 3: Manual Installation (Git Clone or ZIP)
-Clone or extract the repository directly into your FreeCAD `Mod` directory:
+### Method 2: Manual Installation (Git Clone)
+Clone the repository directly into your FreeCAD `Mod` directory:
 
 - **Windows**:
   ```powershell
-  cd "$env:APPDATA\FreeCAD\v1-1\Mod"  # or "$env:APPDATA\FreeCAD\Mod"
+  cd "$env:APPDATA\FreeCAD\v26-3\Mod"  # or v1-1\Mod / Mod
   git clone https://github.com/itskiblu/PartScribe.git
   ```
 
 - **Linux**:
   ```bash
-  cd ~/.local/share/FreeCAD/Mod
+  cd ~/.local/share/FreeCAD/Mod  # or ~/.local/share/FreeCAD/v26-3/Mod
   git clone https://github.com/itskiblu/PartScribe.git
   ```
 
 - **macOS**:
   ```bash
-  cd ~/Library/Application\ Support/FreeCAD/Mod
+  cd ~/Library/Application\ Support/FreeCAD/Mod  # or .../FreeCAD/v26-3/Mod
   git clone https://github.com/itskiblu/PartScribe.git
   ```
 
 ---
 
-### Method 4: Offline ZIP Archive
-1. Download `PartScribe-v1.0.0.zip` from [GitHub Releases](https://github.com/itskiblu/PartScribe/releases).
-2. Extract the `PartScribe` folder into your FreeCAD `Mod` directory (or use **Addon Manager → Install from file...**).
+### Method 3: Offline ZIP Archive
+1. Download `PartScribe-v1.0.0.zip` from [GitHub Releases](https://github.com/itskiblu/PartScribe/releases) (or download the repository ZIP from GitHub).
+2. Extract the `PartScribe` folder into your FreeCAD `Mod` directory.
 3. Restart FreeCAD.
 
 
@@ -221,6 +204,7 @@ final_part.show("SolidWave")
 part.export_step("output/part.step")
 part.export_stl("output/part.stl")
 part.export_obj("output/part.obj")
+part.export_brep("output/part.brep")
 ```
 
 ### 7. Native OpenSCAD Scripting Support

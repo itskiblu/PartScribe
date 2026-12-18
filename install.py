@@ -4,7 +4,7 @@
 """
 PartScribe Universal Installer:
 Installs or symlinks PartScribe into FreeCAD's Mod directory.
-Supports Windows, Linux, and macOS across FreeCAD 1.1, 1.0, and 0.2x.
+Supports Windows, Linux, and macOS across FreeCAD 26.x, 1.1, 1.0, and 0.2x.
 
 Usage:
     python install.py               # Links via Directory Junction / Symlink (default)
@@ -25,6 +25,19 @@ ADDON_NAME = "PartScribe"
 LEGACY_NAME = "BlendCAD"
 
 
+def _discover_versioned_mod_dirs(base_dir: str) -> list:
+    """Discover FreeCAD versioned Mod directories (CalVer v26-* and v1-*) newest-first."""
+    import re
+    versioned = []
+    if os.path.isdir(base_dir):
+        for entry in os.listdir(base_dir):
+            m = re.match(r"^v(\d+)-(\d+)$", entry)
+            if m and os.path.isdir(os.path.join(base_dir, entry)):
+                versioned.append(((int(m.group(1)), int(m.group(2))), os.path.join(base_dir, entry, "Mod")))
+    versioned.sort(key=lambda item: item[0], reverse=True)
+    return [path for _, path in versioned]
+
+
 def get_candidate_mod_dirs() -> list:
     """Detect candidate FreeCAD Mod directories based on the operating system."""
     system = platform.system()
@@ -33,26 +46,41 @@ def get_candidate_mod_dirs() -> list:
     if system == "Windows":
         appdata = os.environ.get("APPDATA", "")
         if appdata:
-            candidates.extend([
-                os.path.join(appdata, "FreeCAD", "v1-1", "Mod"),
-                os.path.join(appdata, "FreeCAD", "v1-0", "Mod"),
-                os.path.join(appdata, "FreeCAD", "Mod"),
-            ])
+            fc_root = os.path.join(appdata, "FreeCAD")
+            candidates.extend(_discover_versioned_mod_dirs(fc_root))
+            for fallback in [
+                os.path.join(fc_root, "v26-3", "Mod"),
+                os.path.join(fc_root, "v1-1", "Mod"),
+                os.path.join(fc_root, "v1-0", "Mod"),
+                os.path.join(fc_root, "Mod"),
+            ]:
+                if fallback not in candidates:
+                    candidates.append(fallback)
     elif system == "Darwin":  # macOS
         home = os.path.expanduser("~")
-        candidates.extend([
-            os.path.join(home, "Library", "Application Support", "FreeCAD", "v1-1", "Mod"),
-            os.path.join(home, "Library", "Application Support", "FreeCAD", "v1-0", "Mod"),
-            os.path.join(home, "Library", "Application Support", "FreeCAD", "Mod"),
-        ])
+        fc_root = os.path.join(home, "Library", "Application Support", "FreeCAD")
+        candidates.extend(_discover_versioned_mod_dirs(fc_root))
+        for fallback in [
+            os.path.join(fc_root, "v26-3", "Mod"),
+            os.path.join(fc_root, "v1-1", "Mod"),
+            os.path.join(fc_root, "v1-0", "Mod"),
+            os.path.join(fc_root, "Mod"),
+        ]:
+            if fallback not in candidates:
+                candidates.append(fallback)
     else:  # Linux / Unix
         home = os.path.expanduser("~")
-        candidates.extend([
-            os.path.join(home, ".local", "share", "FreeCAD", "v1-1", "Mod"),
-            os.path.join(home, ".local", "share", "FreeCAD", "v1-0", "Mod"),
-            os.path.join(home, ".local", "share", "FreeCAD", "Mod"),
+        fc_root = os.path.join(home, ".local", "share", "FreeCAD")
+        candidates.extend(_discover_versioned_mod_dirs(fc_root))
+        for fallback in [
+            os.path.join(fc_root, "v26-3", "Mod"),
+            os.path.join(fc_root, "v1-1", "Mod"),
+            os.path.join(fc_root, "v1-0", "Mod"),
+            os.path.join(fc_root, "Mod"),
             os.path.join(home, ".FreeCAD", "Mod"),
-        ])
+        ]:
+            if fallback not in candidates:
+                candidates.append(fallback)
 
     return candidates
 

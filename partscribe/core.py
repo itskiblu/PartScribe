@@ -206,13 +206,21 @@ def resolve_selection_to_lines(
         except Exception:
             subshape = None
 
-    if subshape is not None and obj is not None and hasattr(obj, "getGlobalPlacement"):
+    if subshape is not None and obj is not None:
         try:
-            gpl = obj.getGlobalPlacement()
-            local_pl = getattr(obj, "Placement", None)
-            parent_pl = gpl * local_pl.inverse() if local_pl is not None else gpl
-            if not parent_pl.isIdentity():
-                subshape = subshape.transformed(parent_pl.toMatrix())
+            gpl = None
+            if hasattr(obj, "getGlobalPlacementOf"):
+                parents = getattr(obj, "Parents", None)
+                if parents:
+                    root_obj, sub_path = parents[0]
+                    gpl = obj.getGlobalPlacementOf(obj, root_obj, sub_path)
+            elif hasattr(obj, "getGlobalPlacement"):
+                gpl = obj.getGlobalPlacement()
+            if gpl is not None:
+                local_pl = getattr(obj, "Placement", None)
+                parent_pl = gpl * local_pl.inverse() if local_pl is not None else gpl
+                if not parent_pl.isIdentity():
+                    subshape = subshape.transformed(parent_pl.toMatrix())
         except Exception:
             pass
 
@@ -1083,10 +1091,18 @@ class ShapeWrapper:
             saved_pl = App.Placement(self._shape.Placement) if hasattr(self._shape, "Placement") else None
             if body.BaseFeature and hasattr(body.BaseFeature, "Shape"):
                 body.BaseFeature.Shape = self._shape
+                try:
+                    body.BaseFeature.Placement = App.Placement()
+                except Exception:
+                    pass
             else:
                 geom_name = f"{body.Name}_Geometry"
                 feat = doc.getObject(geom_name) or doc.addObject("Part::Feature", geom_name)
                 feat.Shape = self._shape
+                try:
+                    feat.Placement = App.Placement()
+                except Exception:
+                    pass
                 feat.Visibility = False
                 body.BaseFeature = feat
             try:

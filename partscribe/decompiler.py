@@ -250,7 +250,8 @@ class ModelDecompiler:
             if curve is not None and ("Circle" in type(curve).__name__
                                       or getattr(curve, "TypeId", "") in ("Part::GeomCircle", "GeomCircle")):
                 rad = round_val(curve.Radius, self.round_digits)
-                local_center = inv_place.multVec(curve.Center) if inv_place else curve.Center
+                center = getattr(curve, "Location", None) or curve.Center
+                local_center = inv_place.multVec(center) if inv_place else center
                 cx = round_val(local_center.x, self.round_digits)
                 cy = round_val(local_center.y, self.round_digits)
                 expr = f"Circle(radius={format_num(rad)})"
@@ -719,7 +720,8 @@ class ModelDecompiler:
             length = float(getattr(getattr(feat, "Length", None), "Value", getattr(feat, "Length", 10.0)))
             length = round_val(abs(length), self.round_digits)
         dir_vec = getattr(feat, "Direction", App.Vector(0, 0, -1) if App else None)
-        return self._build_oriented_cylinder_expr(rad, length, curve.Center, dir_vec)
+        center = getattr(curve, "Location", None) or curve.Center
+        return self._build_oriented_cylinder_expr(rad, length, center, dir_vec)
 
     def get_circle_radius_val(self, prof_obj) -> str:
         """Extract circle radius string if profile is circular."""
@@ -1134,7 +1136,7 @@ class ModelDecompiler:
                 for e in candidate_edges:
                     curve = _safe_edge_curve(e)
                     if curve is not None and "Circle" in type(curve).__name__:
-                        c = curve.Center
+                        c = getattr(curve, "Location", None) or curve.Center
                         ckey = (round(c.x, 3), round(c.y, 3), round(c.z, 3))
                         if ckey in seen_centers:
                             continue
