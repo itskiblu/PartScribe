@@ -363,41 +363,96 @@ def Slot(length: float = 20.0,
         return res
 
 
+def _system_font_dirs() -> List[str]:
+    """Return standard OS font directories (system and user-installed)."""
+    dirs = [
+        "C:/Windows/Fonts",
+        "/usr/share/fonts",
+        "/usr/local/share/fonts",
+        "/System/Library/Fonts",
+        "/Library/Fonts",
+    ]
+    local_appdata = os.environ.get("LOCALAPPDATA")
+    if local_appdata:
+        dirs.append(os.path.join(local_appdata, "Microsoft", "Windows", "Fonts"))
+    home = os.path.expanduser("~")
+    if home:
+        dirs.append(os.path.join(home, ".local", "share", "fonts"))
+        dirs.append(os.path.join(home, ".fonts"))
+        dirs.append(os.path.join(home, "Library", "Fonts"))
+    return [d for d in dirs if os.path.isdir(d)]
+
+
+def _resolve_font_path(font: Optional[str] = None,
+                       font_file: Optional[str] = None) -> Optional[str]:
+    """Resolve a custom font file path or system font filename to a TTF/OTF/TTC path."""
+    requested = font if font is not None else font_file
+    if requested:
+        expanded = os.path.expanduser(requested)
+        if os.path.isfile(expanded):
+            return expanded
+
+        names = [requested]
+        if not os.path.splitext(requested)[1]:
+            names.extend([f"{requested}.ttf", f"{requested}.otf", f"{requested}.ttc"])
+        lower_names = {n.lower() for n in names}
+
+        for font_dir in _system_font_dirs():
+            for name in names:
+                direct = os.path.join(font_dir, name)
+                if os.path.isfile(direct):
+                    return direct
+            for root, _, files in os.walk(font_dir):
+                for fname in files:
+                    if fname.lower() in lower_names:
+                        return os.path.join(root, fname)
+
+        print(f"[PartScribe Warning] Font '{requested}' not found; falling back to default.")
+
+    candidates = [
+        "C:/Windows/Fonts/arial.ttf",
+        "C:/Windows/Fonts/segoeui.ttf",
+        "C:/Windows/Fonts/calibri.ttf",
+        "C:/Windows/Fonts/consola.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/System/Library/Fonts/Helvetica.ttc",
+    ]
+    for candidate in candidates:
+        if os.path.isfile(candidate):
+            return candidate
+    return None
+
+
 def Text(text: str = "CAD",
          size: float = 10.0,
          thickness: float = 2.0,
-         font_file: Optional[str] = None,
-         center: bool = False) -> ShapeWrapper:
+         font: Optional[str] = None,
+         center: bool = False,
+         font_file: Optional[str] = None) -> ShapeWrapper:
     """
     Generate 3D extruded text / embossed letters.
+
+    Args:
+        text: Text string to render.
+        size: Font height in millimeters.
+        thickness: Extrusion height in millimeters (0 for 2D planar face/wire).
+        font: Path to a custom .ttf/.otf/.ttc font file, or a font filename
+              installed in the OS font directories (e.g. "STENCIL.TTF").
+        center: Center the resulting text bounding box around the XY origin.
+        font_file: Deprecated alias for `font`.
     """
     if App is None or Part is None:
         return ShapeWrapper()
 
-    # Locate default TrueType font if not provided
-    if font_file is None or not os.path.exists(font_file):
-        candidates = [
-            "C:/Windows/Fonts/arial.ttf",
-            "C:/Windows/Fonts/segoeui.ttf",
-            "C:/Windows/Fonts/calibri.ttf",
-            "C:/Windows/Fonts/consola.ttf",
-            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-            "/System/Library/Fonts/Helvetica.ttc"
-        ]
-        font_file = None
-        for c in candidates:
-            if os.path.exists(c):
-                font_file = c
-                break
-
-    if font_file is None:
+    resolved_font = _resolve_font_path(font=font, font_file=font_file)
+    if resolved_font is None:
         print("[PartScribe Warning] No system TTF font found for 3D Text.")
         return ShapeWrapper()
 
     try:
         import Draft
         doc = App.ActiveDocument or App.newDocument("PartScribe_Temp")
-        ss = Draft.make_shapestring(text, font_file, size, 0.0)
+        ss = Draft.make_shapestring(text, resolved_font, size, 0.0)
         doc.recompute()
         shape = ss.Shape.copy()
         doc.removeObject(ss.Name)

@@ -127,6 +127,24 @@ class TestPartScribeCore(unittest.TestCase):
         )
         self.assertEqual(sc.order_script_statements(clean), clean)
 
+    def test_text_custom_font(self):
+        """Verify Text() resolves custom font paths and installed system font filenames."""
+        from partscribe.primitives import _resolve_font_path
+
+        default_font = _resolve_font_path()
+        if default_font:
+            # Resolving by full path and by bare filename (case-insensitive)
+            self.assertEqual(_resolve_font_path(font=default_font), default_font)
+            fname = os.path.basename(default_font)
+            resolved_by_name = _resolve_font_path(font=fname.lower())
+            self.assertIsNotNone(resolved_by_name)
+            self.assertTrue(os.path.isfile(resolved_by_name))
+
+            solid = sc.Text("AO", size=12.0, thickness=2.0, font=fname, center=True)
+            self.assertIsNotNone(solid.shape)
+            self.assertFalse(solid.shape.isNull())
+            self.assertGreater(solid.volume, 0.0)
+
 
 if __name__ == "__main__":
     unittest.main()
